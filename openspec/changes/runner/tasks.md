@@ -97,7 +97,7 @@ The work is committed before each submission into a review.
 - [x] 2.7 The Claude Code adapter (D7). Verify: 1.6 passes.
 - [x] 2.8 The runner process: reap, hello, the claim loop, launch, poll and
       kill, finish with retry, shutdown (D6). Verify: 1.5 passes.
-- [ ] 2.9 Update `docs/vision.md` (factoryd creates the worktree; the MVP
+- [x] 2.9 Update `docs/vision.md` (factoryd creates the worktree; the MVP
       start text) and the Bootstrap note in `AGENTS.md`. Verify: they match
       this change.
 
