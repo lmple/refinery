@@ -34,7 +34,7 @@ class ServerConfig:
     def from_env(cls, environ: Mapping[str, str]) -> "ServerConfig":
         """From REFINERY_DATA_DIR, REFINERY_ROOTS (colon-separated), REFINERY_HOST,
         REFINERY_PORT, REFINERY_TLA_JAR, REFINERY_RUN_SPEC and
-        REFINERY_SHUTDOWN_TIMEOUT (seconds)."""
+        REFINERY_SHUTDOWN_TIMEOUT (seconds) and REFINERY_AGENT_ATTEMPTS."""
         data_dir = environ.get("REFINERY_DATA_DIR")
         roots = environ.get("REFINERY_ROOTS", "")
         return cls(
@@ -46,6 +46,9 @@ class ServerConfig:
             run_spec=_path(environ.get("REFINERY_RUN_SPEC")),
             shutdown_timeout_s=float(
                 environ.get("REFINERY_SHUTDOWN_TIMEOUT", DEFAULT_SHUTDOWN_TIMEOUT_S)
+            ),
+            agent_attempts=int(
+                environ.get("REFINERY_AGENT_ATTEMPTS", DEFAULT_AGENT_ATTEMPTS)
             ),
         )
 

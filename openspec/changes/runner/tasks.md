@@ -87,7 +87,7 @@ The work is committed before each submission into a review.
 - [x] 2.2 The job log and the `state` fold (D4). Verify: 1.1 passes.
 - [x] 2.3 Worktree creation and record discovery (D1, D2). Verify: 1.3
       passes.
-- [ ] 2.4 Claims, finish, release, hello, poll and retry, under the claim
+- [x] 2.4 Claims, finish, release, hello, poll and retry, under the claim
       lock (D4, D5). Verify: 1.2 passes.
 - [ ] 2.5 The runner API routes, mounted in `create_app` (D5). Verify: 1.4
       passes.
