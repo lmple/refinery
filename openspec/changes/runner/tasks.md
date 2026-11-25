@@ -94,7 +94,7 @@ The work is committed before each submission into a review.
 - [ ] 2.6 `start_workflow` and `Review.start` with a root and no token;
       `retry`, the job in `show`, stuck runs in the queue; `refine start`,
       `retry` and `status` (D8). Verify: 1.7 passes.
-- [ ] 2.7 The Claude Code adapter (D7). Verify: 1.6 passes.
+- [x] 2.7 The Claude Code adapter (D7). Verify: 1.6 passes.
 - [ ] 2.8 The runner process: reap, hello, the claim loop, launch, poll and
       kill, finish with retry, shutdown (D6). Verify: 1.5 passes.
 - [ ] 2.9 Update `docs/vision.md` (factoryd creates the worktree; the MVP

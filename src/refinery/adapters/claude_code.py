@@ -22,26 +22,66 @@ class AgentSettings:
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> "AgentSettings":
         """Settings from the environment; unset or empty variables keep defaults."""
-        raise NotImplementedError("agent settings (runner D7)")
+        defaults = cls()
+        return cls(
+            command=environ.get("REFINERY_AGENT_COMMAND") or defaults.command,
+            permission_mode=environ.get("REFINERY_AGENT_PERMISSION_MODE")
+            or defaults.permission_mode,
+            model=environ.get("REFINERY_AGENT_MODEL") or defaults.model,
+            max_budget_usd=environ.get("REFINERY_AGENT_MAX_BUDGET_USD")
+            or defaults.max_budget_usd,
+        )
 
 
 def prompt(run_id: str) -> str:
     """The fixed prompt: call get_task, follow it, stop when it is not your turn."""
-    raise NotImplementedError("agent prompt (runner D7)")
+    return (
+        f"You are the Refinery agent for run `{run_id}`. Call the `get_task` tool "
+        f"of the `{MCP_SERVER}` MCP server and follow its instructions. When "
+        "`get_task` says it is not the agent's turn, stop."
+    )
 
 
 def argv(
     prompt_text: str, mcp_config: Path, run_id: str, settings: AgentSettings
 ) -> list[str]:
     """``claude -p ... --mcp-config <file> --strict-mcp-config ...``."""
-    raise NotImplementedError("agent argv (runner D7)")
+    built = [
+        settings.command,
+        "-p",
+        prompt_text,
+        "--mcp-config",
+        str(mcp_config),
+        # Only our server: the user's own `refinery` entry may hold a stale token.
+        "--strict-mcp-config",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--permission-mode",
+        settings.permission_mode,
+        "-n",
+        run_id,
+    ]
+    if settings.model is not None:
+        built += ["--model", settings.model]
+    if settings.max_budget_usd is not None:
+        built += ["--max-budget-usd", settings.max_budget_usd]
+    return built
 
 
 def mcp_config(url: str, token: str) -> dict[str, object]:
     """The MCP config naming server ``refinery`` at ``url`` with the token."""
-    raise NotImplementedError("agent MCP config (runner D7)")
+    return {
+        "mcpServers": {
+            MCP_SERVER: {
+                "type": "http",
+                "url": url,
+                "headers": {"Authorization": f"Bearer {token}"},
+            }
+        }
+    }
 
 
 def agent_env(environ: Mapping[str, str]) -> dict[str, str]:
     """``environ`` without the runner's and the human's tokens."""
-    raise NotImplementedError("agent environment (runner D6)")
+    return {k: v for k, v in environ.items() if k not in SECRET_VARIABLES}
