@@ -103,7 +103,7 @@ The work is committed before each submission into a review.
 
 ## 3. Verify
 
-- [ ] 3.1 Verify: `make gate` is green, and `make tla-big` reports no
+- [x] 3.1 Verify: `make gate` is green, and `make tla-big` reports no
       violation.
 - [ ] 3.2 End to end, by hand, in a scratch clone with a bare remote, a fake
       `gh` and a fake `claude` that calls the MCP tools: `refine start`, then
