@@ -91,7 +91,7 @@ The work is committed before each submission into a review.
       lock (D4, D5). Verify: 1.2 passes.
 - [x] 2.5 The runner API routes, mounted in `create_app` (D5). Verify: 1.4
       passes.
-- [ ] 2.6 `start_workflow` and `Review.start` with a root and no token;
+- [x] 2.6 `start_workflow` and `Review.start` with a root and no token;
       `retry`, the job in `show`, stuck runs in the queue; `refine start`,
       `retry` and `status` (D8). Verify: 1.7 passes.
 - [x] 2.7 The Claude Code adapter (D7). Verify: 1.6 passes.

@@ -70,7 +70,7 @@ def start(
         "POST", "/runs", {"change": change, "root": str(Path(root).resolve())}
     )
     typer.echo(_phase_line(started))
-    typer.echo(f"agent token (shown once): {started['agent_token']}")
+    typer.echo(f"  worktree: {started['worktree']}")
 
 
 @app.command()
@@ -85,7 +85,10 @@ def runs(
             if "waiting_s" in run
             else ""
         )
-        typer.echo(f"{run['run_id']:<24} {run['phase']:<14} {run['change']}{extra}")
+        stuck = "  stuck" if run.get("stuck") else ""
+        typer.echo(
+            f"{run['run_id']:<24} {run['phase']:<14} {run['change']}{extra}{stuck}"
+        )
 
 
 @app.command()
@@ -105,6 +108,22 @@ def status(run_id: str) -> None:
         )
     for frozen in cast(list[Json], shown.get("frozen", [])):
         typer.echo(f"  frozen {frozen['artifact']} at {str(frozen['commit'])[:12]}")
+    job = shown.get("job")
+    if isinstance(job, dict):
+        typer.echo(_job_line(cast(Json, job)))
+
+
+def _job_line(job: Json) -> str:
+    """``job: <state>``, then attempts, the job and its runner, the last log."""
+    parts = [f"  job: {job['state']}"]
+    if job.get("attempts"):
+        parts.append(f"{job['attempts']} failed attempts")
+    if job.get("id"):
+        parts.append(f"{job['id']} on runner {job['runner']}")
+        parts.append(f"last seen {job.get('runner_last_seen') or 'never'}")
+    if job.get("log"):
+        parts.append(f"log {job['log']}")
+    return ", ".join(parts)
 
 
 @app.command()

@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from refinery.auth.tokens import Principal
 from refinery.factoryd.workflow import GATES, Json, Workflow, WorkflowError
 from refinery.gate.frozen import frozen_paths
+from refinery.jobs.service import JobError
 from refinery.review.publish import read_state
 from refinery.review.repo import GitError
 from refinery.run.model import (
@@ -68,13 +69,23 @@ class Review:
         return [self._summary(r) for r in records]
 
     async def queue(self) -> list[Json]:
-        """Unfinished runs whose next move is the human's."""
+        """Unfinished runs whose next move is the human's, oldest first: review
+        gates, stopped archives, and stuck runs (since their last Finish)."""
         now = datetime.now(UTC)
-        waiting = [r for r in self.workflow.store.runs() if self._waits_for_human(r)]
-        waiting.sort(key=lambda r: r.updated_at)
+        waiting: list[tuple[datetime, RunRecord, bool]] = []
+        for record in self.workflow.store.runs():
+            if self._waits_for_human(record):
+                waiting.append((record.updated_at, record, False))
+            elif self.workflow.jobs.stuck(record.run_id):
+                waiting.append((self._stuck_since(record), record, True))
+        waiting.sort(key=lambda w: (w[0], w[1].run_id))
         return [
-            {**self._summary(r), "waiting_s": (now - r.updated_at).total_seconds()}
-            for r in waiting
+            {
+                **self._summary(record),
+                "stuck": stuck,
+                "waiting_s": (now - since).total_seconds(),
+            }
+            for since, record, stuck in waiting
         ]
 
     async def show(self, run_id: str) -> Json:
@@ -100,6 +111,7 @@ class Review:
             "published": state.published,
             "gate": gate,
             "trace": record.trace.verdict.value,
+            "job": self.workflow.jobs.view(run_id),
         }
 
     # Acting
@@ -168,7 +180,12 @@ class Review:
 
     async def retry(self, run_id: str) -> Json:
         """Re-queue a stuck run (agent-jobs, Retrying a stuck run)."""
-        raise NotImplementedError("retry a stuck run (runner D8)")
+        record = self._get(run_id)
+        try:
+            await self.workflow.jobs.retry(run_id)
+        except JobError as exc:
+            raise ReviewError(exc.status, exc.message) from exc
+        return self._summary(record)
 
     # Internals
 
@@ -215,6 +232,13 @@ class Review:
         if isinstance(outcome, Refused):
             raise ReviewError(409, outcome.reason)
         return self._summary(outcome.record)
+
+    def _stuck_since(self, record: RunRecord) -> datetime:
+        """When the run's last attempt finished (its record, if unknown)."""
+        finished = self.workflow.jobs.view(record.run_id).get("last_finish_at")
+        if isinstance(finished, str):
+            return datetime.fromisoformat(finished)
+        return record.updated_at
 
     def _waits_for_human(self, record: RunRecord) -> bool:
         if record.phase in GATES:
