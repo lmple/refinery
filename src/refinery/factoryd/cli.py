@@ -117,21 +117,22 @@ def runner() -> None:
 @token_app.command("create")
 def token_create(
     role: Annotated[
-        str, typer.Option(help="Only 'human': agent tokens come from start_workflow.")
+        str,
+        typer.Option(help="'human' or 'runner': agent tokens come from a claim."),
     ],
     data_dir: DataDir = None,
 ) -> None:
-    """Create a human token and print it once."""
-    if role != Role.HUMAN.value:
+    """Create a human or runner token and print it once."""
+    if role not in (Role.HUMAN.value, Role.RUNNER.value):
         typer.echo(
-            f"cannot create a {role!r} token: agent tokens come from start_workflow, "
-            "bound to the run they start",
+            f"cannot create a {role!r} token: agent tokens come from a runner's "
+            "claim, bound to the run it claims",
             err=True,
         )
         raise typer.Exit(2)
-    issued = TokenStore(_data_dir(data_dir)).create(Role.HUMAN)
+    issued = TokenStore(_data_dir(data_dir)).create(Role(role))
     typer.echo(issued.secret)
-    typer.echo(f"token {issued.token.id} (human): shown once, keep it safe", err=True)
+    typer.echo(f"token {issued.token.id} ({role}): shown once, keep it safe", err=True)
 
 
 @token_app.command("list")
@@ -144,7 +145,7 @@ def token_list(data_dir: DataDir = None) -> None:
             else "active"
         )
         typer.echo(
-            f"{token.id}  {token.role.value:<5}  {token.run_id or '-':<20}  "
+            f"{token.id}  {token.role.value:<6}  {token.run_id or '-':<20}  "
             f"{token.created_at:%Y-%m-%d %H:%M}  {state}"
         )
 

@@ -82,7 +82,7 @@ The work is committed before each submission into a review.
 
 ## 2. Implementation
 
-- [ ] 2.1 The runner role and per-run revocation in `TokenStore` (D3).
+- [x] 2.1 The runner role and per-run revocation in `TokenStore` (D3).
       Verify: the token tests pass.
 - [ ] 2.2 The job log and the `state` fold (D4). Verify: 1.1 passes.
 - [ ] 2.3 Worktree creation and record discovery (D1, D2). Verify: 1.3
