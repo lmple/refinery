@@ -5,10 +5,13 @@ One JSON object per line, ``{"event": <name>, ...fields}``. Event names are
 is fsynced before its effect is reported (agent-jobs, "The job log").
 """
 
+import json
+import os
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
+from typing import cast
 
 JOB_LOG = "jobs.jsonl"
 
@@ -83,19 +86,93 @@ def log_path(data_dir: Path, run_id: str) -> Path:
 
 def to_json(event: JobEvent) -> str:
     """One log line (no newline)."""
-    raise NotImplementedError("job log encoding (runner D4)")
+    fields: dict[str, object]
+    match event:
+        case Claim():
+            fields = {
+                "event": EventName.CLAIM,
+                "job": event.job,
+                "runner": event.runner,
+                "token_id": event.token_id,
+                "claim_seq": event.claim_seq,
+            }
+        case Finish():
+            fields = {
+                "event": EventName.FINISH,
+                "job": event.job,
+                "outcome": event.outcome,
+                "exit_code": event.exit_code,
+                "log": event.log,
+                "finish_seq": event.finish_seq,
+            }
+        case Release():
+            fields = {"event": EventName.RELEASE, "job": event.job, "why": event.why}
+        case Retry():
+            fields = {"event": EventName.RETRY}
+    fields["at"] = event.at.isoformat()
+    return json.dumps(fields, sort_keys=True)
 
 
 def from_json(line: str) -> JobEvent:
     """The event a log line holds."""
-    raise NotImplementedError("job log decoding (runner D4)")
+    raw = cast(dict[str, object], json.loads(line))
+    at = datetime.fromisoformat(str(raw["at"]))
+    match EventName(str(raw["event"])):
+        case EventName.CLAIM:
+            return Claim(
+                str(raw["job"]),
+                str(raw["runner"]),
+                str(raw["token_id"]),
+                _int(raw["claim_seq"]),
+                at,
+            )
+        case EventName.FINISH:
+            code = raw["exit_code"]
+            return Finish(
+                str(raw["job"]),
+                str(raw["outcome"]),
+                None if code is None else _int(code),
+                str(raw["log"]),
+                _int(raw["finish_seq"]),
+                at,
+            )
+        case EventName.RELEASE:
+            return Release(str(raw["job"]), ReleaseReason(str(raw["why"])), at)
+        case EventName.RETRY:
+            return Retry(at)
 
 
 def append(path: Path, event: JobEvent) -> None:
     """Append and fsync ``event``; JobLogError if that fails."""
-    raise NotImplementedError("job log append (runner D4)")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as file:
+            file.write(to_json(event) + "\n")
+            file.flush()
+            os.fsync(file.fileno())
+    except OSError as exc:
+        raise JobLogError(f"cannot append to the job log {path}: {exc}") from exc
 
 
 def read(path: Path) -> list[JobEvent]:
-    """Every event in the log, oldest first; [] if there is no log."""
-    raise NotImplementedError("job log read (runner D4)")
+    """Every event in the log, oldest first; [] if there is no log.
+
+    A log that cannot be read (for example a directory in its place) also
+    reads as empty: losing the log only resets the attempts (runner D4), and
+    the next append reports the failure, which fails the claim closed.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    lines = text.split("\n")
+    # A crash mid-append can leave a torn last line, without its newline: it
+    # was never fsynced as a whole, so it was never reported as recorded.
+    complete = lines[:-1]
+    return [from_json(line) for line in complete if line.strip()]
+
+
+def _int(value: object) -> int:
+    if not isinstance(value, int):
+        raise JobLogError(f"expected an integer in the job log, not {value!r}")
+    return value
