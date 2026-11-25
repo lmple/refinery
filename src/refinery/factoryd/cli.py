@@ -1,4 +1,4 @@
-"""The ``refinery`` admin command: serve, and manage tokens."""
+"""The ``refinery`` admin command: serve, run a runner, and manage tokens."""
 
 import asyncio
 import dataclasses
@@ -16,6 +16,9 @@ import uvicorn
 from refinery.auth.tokens import Role, TokenStore
 from refinery.factoryd.app import create_app, shutdown
 from refinery.factoryd.config import ServerConfig, default_data_dir
+from refinery.runner.config import RunnerConfig, RunnerConfigError
+from refinery.runner.loop import RunnerError
+from refinery.runner.loop import serve as serve_runner
 
 app = typer.Typer(help="factoryd administration.", no_args_is_help=True)
 token_app = typer.Typer(help="Manage access tokens.", no_args_is_help=True)
@@ -110,8 +113,23 @@ def _report_cut_off_requests(record: logging.LogRecord) -> bool:
 
 @app.command()
 def runner() -> None:
-    """Run a runner: claim jobs from factoryd and launch agents."""
-    raise NotImplementedError("refinery runner (runner D6)")
+    """Run a runner: claim jobs from factoryd and launch agents.
+
+    Configured from the environment only: REFINERY_RUNNER_TOKEN (required),
+    REFINE_URL, REFINERY_RUNNER_* and REFINERY_AGENT_*.
+    """
+    try:
+        config = RunnerConfig.from_env(os.environ)
+    except RunnerConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
+    logging.getLogger("httpx2").setLevel(logging.WARNING)  # a line per poll otherwise
+    try:
+        asyncio.run(serve_runner(config))
+    except RunnerError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
 
 
 @token_app.command("create")
