@@ -85,7 +85,7 @@ The work is committed before each submission into a review.
 - [x] 2.1 The runner role and per-run revocation in `TokenStore` (D3).
       Verify: the token tests pass.
 - [x] 2.2 The job log and the `state` fold (D4). Verify: 1.1 passes.
-- [ ] 2.3 Worktree creation and record discovery (D1, D2). Verify: 1.3
+- [x] 2.3 Worktree creation and record discovery (D1, D2). Verify: 1.3
       passes.
 - [ ] 2.4 Claims, finish, release, hello, poll and retry, under the claim
       lock (D4, D5). Verify: 1.2 passes.

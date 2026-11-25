@@ -27,6 +27,7 @@ from refinery.jobs.service import Jobs
 from refinery.proc.supervisor import Supervisor
 from refinery.review.publish import PublishState, archive_sequence, publish, read_state
 from refinery.review.repo import GitError, Repo
+from refinery.review.worktrees import WorktreeError, ensure_worktree, link_tools
 from refinery.run.archive import TraceValidator
 from refinery.run.model import (
     TERMINAL,
@@ -40,6 +41,7 @@ from refinery.run.model import (
     Verdict,
 )
 from refinery.run.model import Role as RunRole
+from refinery.run.record import search_roots
 from refinery.run.store import RunStore
 from refinery.run.tlc import TlcTraceValidator
 from refinery.run.transitions import RULES
@@ -147,7 +149,7 @@ class Workflow:
         reaped = supervisor.reap()
         if reaped.killed:
             _log.warning("killed orphaned process groups %s", reaped.killed)
-        store = await RunStore.open(config.data_dir, list(config.roots))
+        store = await RunStore.open(config.data_dir, search_roots(config.roots))
         gate_config = config.gate
         if config.tla_jar is not None and gate_config.tla_jar is None:
             gate_config = dataclasses.replace(gate_config, tla_jar=config.tla_jar)
@@ -212,8 +214,31 @@ class Workflow:
         """Human: StartRun on ``change`` from configured root ``root``, in the
         run's worktree (run-worktrees); returns run id, phase and worktree."""
         _require(who, Role.HUMAN, "start_workflow")
-        self._root(root)
-        raise NotImplementedError("start in the run's worktree (runner D1)")
+        configured = self._root(root)
+        # Before any git call: a refused start creates nothing (run-worktrees).
+        active = self.store.active_run(change)
+        if active is not None:
+            raise WorkflowError(
+                f"change {change} already has an unfinished run: {active}"
+            )
+        root_repo = Repo(
+            self.supervisor, configured, self.config.tools, self.config.gate.env
+        )
+        try:
+            worktree = await ensure_worktree(root_repo, configured, change)
+            link_tools(configured, worktree)
+        except (WorktreeError, GitError, OSError) as exc:
+            raise WorkflowError(f"cannot create the run's worktree: {exc}") from exc
+        outcome = await self.store.start_run(
+            change, worktree, TransitionRequest(Action.START_RUN, RunRole.HUMAN, _now())
+        )
+        if isinstance(outcome, Refused):
+            raise WorkflowError(outcome.reason)
+        return {
+            "run_id": outcome.record.run_id,
+            "phase": outcome.record.phase.value,
+            "worktree": str(worktree),
+        }
 
     async def get_task(self, who: Principal) -> Json:
         """Agent: phase, whose turn, what to do, frozen paths, gates and progress."""
@@ -397,21 +422,6 @@ class Workflow:
             work.close()
             return
         self._background[run_id] = asyncio.create_task(work)
-
-    async def _check_branch(self, worktree: Path) -> None:
-        """Runs need a branch other than the default one (D6)."""
-        repo = Repo(self.supervisor, worktree, self.config.tools, self.config.gate.env)
-        try:
-            branch = await repo.branch()
-            default = await repo.default_branch()
-        except GitError as exc:
-            raise WorkflowError(f"cannot read the worktree's branch: {exc}") from exc
-        if branch is None:
-            raise WorkflowError(f"{worktree} is on a detached HEAD: check out a branch")
-        if branch == default:
-            raise WorkflowError(
-                f"{worktree} is on {branch}: runs need their own branch"
-            )
 
     async def _check_committed(self, run_id: str) -> None:
         """Every review is of a commit (D2); a git failure counts as dirty."""
