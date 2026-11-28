@@ -8,15 +8,15 @@
     "spec",
     "tests"
   ],
-  "phase": "final_review",
+  "phase": "archived",
   "run_id": "runner.1",
   "schema": 1,
-  "seq": 8,
+  "seq": 10,
   "started_at": "2026-11-22T22:23:22.473491+00:00",
   "trace": {
-    "events": null,
-    "sha256": null,
-    "verdict": "none"
+    "events": 10,
+    "sha256": "ab6252065925135aacdb28394591d3f2d0f51cbb2b0231c7a3809fd441fbfaf9",
+    "verdict": "pass"
   },
-  "updated_at": "2026-11-28T20:23:01.350642+00:00"
+  "updated_at": "2026-11-28T20:32:07.775821+00:00"
 }
