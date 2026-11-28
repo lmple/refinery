@@ -102,21 +102,21 @@ The work is committed before each submission into a review.
 
 ## 2. Implementation
 
-- [ ] 2.1 Vendor the latest htmx 2.x and htmx-ext-sse 2.x into `vendor/`,
+- [x] 2.1 Vendor the latest htmx 2.x and htmx-ext-sse 2.x into `vendor/`,
       with `README.md` (versions, URLs, licences) and `SHA256SUMS` (D9).
       Verify: 1.8 passes.
-- [ ] 2.2 `refinery.web.html` (D4). Verify: 1.1 passes.
-- [ ] 2.3 `Review.history` (D5). Verify: 1.7 passes.
-- [ ] 2.4 `refinery.web.views` and `src/refinery/web/static/refinery.css` (D5,
+- [x] 2.2 `refinery.web.html` (D4). Verify: 1.1 passes.
+- [x] 2.3 `Review.history` (D5). Verify: 1.7 passes.
+- [x] 2.4 `refinery.web.views` and `src/refinery/web/static/refinery.css` (D5,
       D6). Verify: 1.2 passes.
-- [ ] 2.5 `refinery.web.auth` and the middleware (D2, D3). Verify: 1.3
+- [x] 2.5 `refinery.web.auth` and the middleware (D2, D3). Verify: 1.3
       passes.
-- [ ] 2.6 `refinery.web.app`: pages, start and action handlers with the
+- [x] 2.6 `refinery.web.app`: pages, start and action handlers with the
       `seq` check, mounted in `create_app` with the `/` redirect (D1, D6).
       Verify: 1.4 passes.
-- [ ] 2.7 `refinery.web.live`, `ServerConfig.ui_poll_s`, and the `closing`
+- [x] 2.7 `refinery.web.live`, `ServerConfig.ui_poll_s`, and the `closing`
       event set from `refinery serve` (D7, D8). Verify: 1.5 and 1.6 pass.
-- [ ] 2.8 Write the README section "Web UI": how to open it and log in,
+- [x] 2.8 Write the README section "Web UI": how to open it and log in,
       `REFINERY_UI_POLL`, and what it can and can't do. Verify: it matches
       this change.
 

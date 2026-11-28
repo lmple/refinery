@@ -15,7 +15,7 @@ from typing import cast
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 from starlette.routing import Mount, Route
 
 from refinery.factoryd.api import build_api
@@ -93,7 +93,7 @@ def create_app(
 
 async def _to_ui(request: Request) -> Response:
     """``GET /``: a redirect (307) to ``/ui/``."""
-    raise NotImplementedError
+    return RedirectResponse("/ui/", status_code=307)
 
 
 async def shutdown(app: Starlette) -> None:

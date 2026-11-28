@@ -7,8 +7,10 @@ import logging
 import math
 import os
 import signal
+import socket
 from pathlib import Path
-from typing import Annotated
+from types import FrameType
+from typing import Annotated, cast
 
 import typer
 import uvicorn
@@ -66,7 +68,8 @@ def serve(
         )
         raise typer.Exit(2)
     app = create_app(config)
-    server = uvicorn.Server(
+    server = _Server(
+        cast(asyncio.Event, app.state.closing),
         uvicorn.Config(
             app,
             host=config.host,
@@ -76,7 +79,7 @@ def serve(
             # that keeps its connection open, even after a second Ctrl-C (D1).
             # uvicorn takes whole seconds: round up, never shorter than asked.
             timeout_graceful_shutdown=math.ceil(config.shutdown_timeout_s),
-        )
+        ),
     )
     # After uvicorn.Config, which configures uvicorn's loggers (D3).
     logging.getLogger("uvicorn.error").addFilter(_report_cut_off_requests)
@@ -90,6 +93,31 @@ def serve(
     asyncio.run(run())
     if not server.started:
         raise typer.Exit(3)  # could not start, e.g. the port is in use
+
+
+class _Server(uvicorn.Server):
+    """uvicorn's server, telling the UI's streams when it starts to exit.
+
+    uvicorn waits for open requests before the lifespan shutdown, so an open
+    stream would hold every shutdown for the whole timeout and be logged as
+    cut off; ``closing`` ends the streams first (web-ui D8).
+    """
+
+    def __init__(self, closing: asyncio.Event, config: uvicorn.Config) -> None:
+        super().__init__(config)
+        self.closing = closing
+        self.loop: asyncio.AbstractEventLoop | None = None
+
+    async def serve(self, sockets: list[socket.socket] | None = None) -> None:
+        self.loop = asyncio.get_running_loop()
+        await super().serve(sockets)
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        # A signal handler: it may interrupt the loop anywhere, so the event
+        # is set from the loop itself.
+        if self.loop is not None:
+            self.loop.call_soon_threadsafe(self.closing.set)
+        super().handle_exit(sig, frame)
 
 
 def _report_cut_off_requests(record: logging.LogRecord) -> bool:

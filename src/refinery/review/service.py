@@ -5,14 +5,17 @@ commit, with a clean worktree (ApprovalsAreOfPublishedCommits); a final
 approval starts the archive sequence; retry-archive resumes it.
 """
 
+import json
 from datetime import UTC, datetime
 
 from refinery.auth.tokens import Principal
+from refinery.factoryd.progress import read_progress
 from refinery.factoryd.workflow import GATES, Json, Workflow, WorkflowError
 from refinery.gate.frozen import frozen_paths
 from refinery.jobs.service import JobError
 from refinery.review.publish import read_state
 from refinery.review.repo import GitError
+from refinery.run.eventlog import to_json
 from refinery.run.model import (
     TERMINAL,
     Action,
@@ -35,6 +38,8 @@ _REJECT = {
     Phase.TESTS_REVIEW: Action.REJECT_TESTS,
     Phase.FINAL_REVIEW: Action.REJECT_FINAL,
 }
+# Progress entries Review.history returns (web-ui, D5).
+HISTORY_PROGRESS = 20
 _RESOLVE = {
     "spec": Action.RESOLVE_TO_SPEC,
     "tests": Action.RESOLVE_TO_TESTS,
@@ -117,7 +122,15 @@ class Review:
     async def history(self, run_id: str) -> Json:
         """``{events, progress}``: the run's events as event-log JSON in seq
         order, and its last 20 progress entries; 404 for an unknown run."""
-        raise NotImplementedError
+        self._get(run_id)
+        events = sorted(self.workflow.store.events(run_id), key=lambda e: e.seq)
+        return {
+            # The log's own JSON, so the page shows what the log records.
+            "events": [json.loads(to_json(e)) for e in events],
+            "progress": read_progress(
+                self.workflow.config.data_dir, run_id, last=HISTORY_PROGRESS
+            ),
+        }
 
     # Acting
 
