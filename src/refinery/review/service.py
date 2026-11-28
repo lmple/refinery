@@ -129,6 +129,7 @@ class Review:
         name = _APPROVE.get(record.phase)
         if name is None:
             raise ReviewError(409, f"{run_id} is in {record.phase}: nothing to approve")
+        self._not_publishing(run_id)
         head = await self._reviewable_head(record)
         commit = head if name in (Action.APPROVE_SPEC, Action.APPROVE_TESTS) else None
         result = await self._transition(run_id, name, note=note, commit=commit)
@@ -144,6 +145,7 @@ class Review:
         name = _REJECT.get(record.phase)
         if name is None:
             raise ReviewError(409, f"{run_id} is in {record.phase}: nothing to reject")
+        self._not_publishing(run_id)
         return await self._transition(run_id, name, note=note)
 
     async def cancel(self, run_id: str) -> Json:
@@ -161,6 +163,7 @@ class Review:
         record = self._get(run_id)
         if record.phase is not Phase.ESCALATED:
             raise ReviewError(409, f"{run_id} is in {record.phase}, not escalated")
+        self._not_publishing(run_id)
         return await self._transition(run_id, name)
 
     async def retry_archive(self, run_id: str) -> Json:
@@ -188,6 +191,14 @@ class Review:
         return self._summary(record)
 
     # Internals
+
+    def _not_publishing(self, run_id: str) -> None:
+        """Decisions are of a finished publish (Review.tla ~pubPending, D4)."""
+        if self.workflow.publishing(run_id):
+            raise ReviewError(
+                409,
+                f"publishing {run_id} is in progress; decide again in a few seconds",
+            )
 
     def _get(self, run_id: str) -> RunRecord:
         try:

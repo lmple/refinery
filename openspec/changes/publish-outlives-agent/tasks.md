@@ -100,7 +100,7 @@ The work is committed before each submission into a review.
       `schedule_publish`, with no `await` between the transition and the
       schedule. Add `"publish": "started"` to both tools' results (D3). Update
       the module docstring. Verify: 2.3, 2.4 and 2.5 pass.
-- [ ] 3.3 Refuse `approve`, `reject` and `resolve` while publishing, with
+- [x] 3.3 Refuse `approve`, `reject` and `resolve` while publishing, with
       409. Leave `cancel` alone (D4). Verify: 2.6 passes.
 - [ ] 3.4 Log the runner's shutdown and stop in `serve` (D7). Verify: 2.8
       passes.
