@@ -1,21 +1,22 @@
 {
   "approved": {
     "spec": "0388af8144bfa8ea560712f4e3d92279c42874b0",
-    "tests": null
+    "tests": "95664981443223dbfe5ab12b657ed4b92954f508"
   },
   "change": "runner",
   "frozen": [
-    "spec"
+    "spec",
+    "tests"
   ],
-  "phase": "tests_review",
+  "phase": "final_review",
   "run_id": "runner.1",
   "schema": 1,
-  "seq": 5,
+  "seq": 8,
   "started_at": "2026-11-22T22:23:22.473491+00:00",
   "trace": {
     "events": null,
     "sha256": null,
     "verdict": "none"
   },
-  "updated_at": "2026-11-22T23:09:35.128431+00:00"
+  "updated_at": "2026-11-28T20:23:01.350642+00:00"
 }
