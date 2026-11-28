@@ -11,6 +11,7 @@ every thread's stack without stopping the server.
 """
 
 import asyncio
+import contextlib
 import os
 import re
 import signal
@@ -30,8 +31,10 @@ from refinery.auth.tokens import Role, TokenStore
 from refinery.proc import registry
 from refinery.run.model import Action, Phase
 from refinery.run.store import RunStore
+from refinery.web.auth import COOKIE
 from tests.gate.conftest import GIT_ENV, RUN, drive_to_verify, make_repo
 from tests.proc.test_supervisor import group_alive, wait_for
+from tests.run.helpers import request
 
 EXIT_WITHIN_S = 10.0
 
@@ -301,3 +304,56 @@ def test_cut_off_requests_are_logged_once(tmp_path: Path) -> None:
     cut = [line for line in log.splitlines() if re.search(r"cut off", line, re.I)]
     assert len(cut) == 1, f"expected one cut-off line, got {cut}"
     assert re.search(r"\b1 request\b", cut[0]), cut[0]
+
+
+# web-ui, Requirement "Live streams do not hold up shutdown" (design D8).
+
+UI_SHUTDOWN_TIMEOUT_S = 5
+
+
+def test_sigterm_with_an_open_ui_stream(tmp_path: Path) -> None:
+    root, data = tmp_path / "repo", tmp_path / "data"
+    make_repo(root)
+    token = TokenStore(data).create(Role.HUMAN).secret
+
+    async def a_run() -> None:
+        store = await RunStore.open(data, [root])
+        await store.start_run("demo", root, request(Action.START_RUN))
+        store.close()
+
+    asyncio.run(a_run())
+    env = {"REFINERY_SHUTDOWN_TIMEOUT": str(UI_SHUTDOWN_TIMEOUT_S)}
+    with serving(tmp_path, root, data, env) as (server, port, log):
+
+        async def stream_then_terminate() -> tuple[float, float]:
+            headers = {"Cookie": f"{COOKIE}={token}"}
+            url = f"http://127.0.0.1:{port}/ui/runs/demo.1/stream?seq=1"
+            async with (
+                httpx2.AsyncClient(headers=headers, timeout=30) as http,
+                http.stream("GET", url) as response,
+            ):
+                assert response.status_code == 200
+                lines = response.aiter_lines()
+                first = await asyncio.wait_for(anext(lines), 10)
+                assert first == "event: view", first  # the stream is open
+                server.send_signal(signal.SIGTERM)
+                sent = time.monotonic()
+                with contextlib.suppress(httpx2.HTTPError, StopAsyncIteration):
+                    async with asyncio.timeout(UI_SHUTDOWN_TIMEOUT_S + 5):
+                        async for _ in lines:
+                            pass
+                ended = time.monotonic() - sent
+            while (  # noqa: ASYNC110 - polling a child process
+                server.poll() is None
+                and time.monotonic() - sent < UI_SHUTDOWN_TIMEOUT_S + 5
+            ):
+                await asyncio.sleep(0.05)
+            return ended, time.monotonic() - sent
+
+        ended, exited = asyncio.run(stream_then_terminate())
+        assert server.poll() is not None, "factoryd still running after SIGTERM"
+    assert ended < 1.5, f"the stream took {ended:.1f}s to end"
+    assert exited < UI_SHUTDOWN_TIMEOUT_S, f"factoryd took {exited:.1f}s to exit"
+    text = log.read_text(errors="replace")
+    assert not [line for line in text.splitlines() if re.search(r"cut off", line, re.I)]
+    assert "Traceback" not in text

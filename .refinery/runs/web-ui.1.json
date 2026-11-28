@@ -1,0 +1,22 @@
+{
+  "approved": {
+    "spec": "695fe4ae268c9f17606a8d14705fee0d8417281a",
+    "tests": "9f8492f0fc5c1d2f18259b3b43c04e44dee2325c"
+  },
+  "change": "web-ui",
+  "frozen": [
+    "spec",
+    "tests"
+  ],
+  "phase": "archived",
+  "run_id": "web-ui.1",
+  "schema": 1,
+  "seq": 10,
+  "started_at": "2026-11-28T20:43:12.468815+00:00",
+  "trace": {
+    "events": 10,
+    "sha256": "9117ddb71b4b271fa59b5fa97d4f410f6623bcf812c25f0fc87dd84273cdd1df",
+    "verdict": "pass"
+  },
+  "updated_at": "2026-11-28T22:07:16.603825+00:00"
+}

@@ -5,6 +5,8 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx2
+
 from refinery.factoryd.config import DEFAULT_HOST, DEFAULT_PORT, ServerConfig
 from refinery.factoryd.workflow import Workflow
 from refinery.gate.runner import Step
@@ -14,6 +16,7 @@ from refinery.run.store import RunStore
 from tests.factoryd.conftest import Factory
 from tests.gate.conftest import RUN, drive_to_verify
 from tests.proc.test_supervisor import group_alive, wait_for
+from tests.web.serve import serving
 
 A = Action
 P = Phase
@@ -56,6 +59,32 @@ def test_shutdown_timeout_setting(tmp_path: Path) -> None:
     configured = ServerConfig.from_env({**base, "REFINERY_SHUTDOWN_TIMEOUT": "1"})
     assert configured.shutdown_timeout_s == 1.0
     assert ServerConfig.from_env(base).shutdown_timeout_s == 5.0
+
+
+# web-ui, Requirements: The web UI is served; UI poll interval
+
+
+def test_ui_poll_setting(tmp_path: Path) -> None:
+    base = {"REFINERY_DATA_DIR": str(tmp_path), "REFINERY_ROOTS": "/r"}
+    configured = ServerConfig.from_env({**base, "REFINERY_UI_POLL": "0.2"})
+    assert configured.ui_poll_s == 0.2
+    assert ServerConfig.from_env(base).ui_poll_s == 1.0
+
+
+def test_the_root_redirects_to_the_ui(fx: Factory) -> None:
+    async def scenario() -> None:
+        async with (
+            serving(fx.config) as served,
+            httpx2.AsyncClient(base_url=served.url, timeout=30) as http,
+        ):
+            root = await http.get("/")
+            assert root.status_code == 307
+            assert root.headers["location"] == "/ui/"
+            # MCP is still served (and still wants a token).
+            assert (await http.post("/mcp", json={})).status_code == 401
+            assert (await http.get("/api/runs")).status_code == 401
+
+    asyncio.run(scenario())
 
 
 def test_default_data_directory(tmp_path: Path) -> None:
