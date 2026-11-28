@@ -41,17 +41,18 @@ token is bound to, and on no other.
 - **THEN** only `a.1` changes
 
 ### Requirement: Starting a workflow
-`start_workflow(change, worktree)` SHALL perform `StartRun` on `change`, with
-the run's record in `worktree`. It SHALL return the run id, the phase and a
-new agent token for the run, which is shown only in this response. The
-worktree SHALL be one of factoryd's configured roots.
+`start_workflow(change, root)` SHALL create or reuse the run's worktree (see
+run-worktrees), then perform `StartRun` on `change` with the run's record in
+that worktree. It SHALL return the run id, the phase and the worktree, and no
+token: agent tokens come from job claims. `root` SHALL be one of factoryd's
+configured roots.
 
 #### Scenario: Start
-- **WHEN** a human starts a workflow on change `demo` in a configured root
-- **THEN** the response has run id `demo.1`, phase `spec` and an agent token that works for `demo.1`
+- **WHEN** a human starts a workflow on change `demo` in configured root `/src/repo`
+- **THEN** the response has run id `demo.1`, phase `spec` and worktree `/src/repo.worktrees/demo`, and no agent token
 
 #### Scenario: Worktree outside the roots
-- **WHEN** `worktree` is not a configured root
+- **WHEN** `root` is not a configured root
 - **THEN** the call fails and no run is created
 
 #### Scenario: Change already has a run
