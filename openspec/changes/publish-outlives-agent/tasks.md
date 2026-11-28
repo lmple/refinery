@@ -11,17 +11,17 @@ The work is committed before each submission into a review.
 
 ## 1. Model
 
-- [ ] 1.1 In `spec/Review.tla`, add `CONSTANT PublishInRequest`, the `caller`
+- [x] 1.1 In `spec/Review.tla`, add `CONSTANT PublishInRequest`, the `caller`
       variable (in `vars` and `TypeOK`), `Reply`, `CallerGone`, `caller` in
       `Submit("review")` and `Crash`, and the invariant
       `PendingWhileUncommitted` (design D6). Leave the fairness as it is.
       Update the header comment. Verify: SANY parses it.
-- [ ] 1.2 Set `PublishInRequest = FALSE` in `Review.cfg`, `Review_big.cfg` and
+- [x] 1.2 Set `PublishInRequest = FALSE` in `Review.cfg`, `Review_big.cfg` and
       `Review_reach.cfg`. Add `PendingWhileUncommitted` to `Review.cfg` and
       `Review_big.cfg`. Add the witness `NeverPublishedAfterCallerGone` to
       `Review_reach.cfg`. Verify: `make tla` passes, with the witness
       violated.
-- [ ] 1.3 Add `spec/ReviewInRequest.tla` (`EXTENDS Review`,
+- [x] 1.3 Add `spec/ReviewInRequest.tla` (`EXTENDS Review`,
       `NeverGateStranded`), `ReviewInRequest.cfg` (`PublishInRequest = TRUE`,
       with the checks D6 lists) and `ReviewInRequest_reach.cfg`
       (`NeverGateStranded`). Verify:
@@ -30,7 +30,7 @@ The work is committed before each submission into a review.
         right after `Submit("review")`;
       - with `PendingWhileUncommitted` added to `ReviewInRequest.cfg` by
         hand, TLC reports it violated. Then remove it again.
-- [ ] 1.4 Run `make tla-big`. Verify: no violation.
+- [x] 1.4 Run `make tla-big`. Verify: no violation.
 
 ## 2. Tests (written failing; frozen after the tests review gate)
 

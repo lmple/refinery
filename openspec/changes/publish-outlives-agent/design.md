@@ -165,7 +165,9 @@ is about jobs and process groups, not publishing.
 - **A variable `caller`**, with values `"none"`, `"waiting"` or `"gone"`:
   the agent's tool call that led into a review gate.
   - `Submit("review")` sets it to `"waiting"`. `Submit("final_review")`
-    leaves it alone, because the gate task publishes and has no caller.
+    sets it to `"none"`, because the gate task publishes and has no
+    caller. A call left over from an earlier review can then never cancel
+    that publish.
   - `Reply` gives the answer: `caller = "waiting"`, plus `~pubPending` when
     `PublishInRequest`, and then `caller' = "none"`.
   - `CallerGone` is the environment: `caller = "waiting"`, then
@@ -189,11 +191,17 @@ AGENTS.md requires for another configuration:
 - **`spec/ReviewInRequest.tla`** `EXTENDS Review` and defines
   `NeverGateStranded == PendingWhileUncommitted`.
 - **`ReviewInRequest.cfg`** sets `PublishInRequest = TRUE`. It checks
-  `TypeOK` and the invariants and properties that don't depend on where
-  publishing runs: `ArchivedOnlyAfterEverything`, `ReadyOnlyWhenArchived`,
-  `ApprovalsAreOfPublishedCommits` and `ReviewsAreOfCommits`. It leaves out
-  `PendingWhileUncommitted` and `GateRecordsGetCommitted`, which the bug
-  breaks.
+  `TypeOK` and everything that doesn't depend on where publishing runs:
+  - `ArchivedOnlyAfterEverything`, `ReadyOnlyWhenArchived` and
+    `PushedGateHasAPR`;
+  - `ApprovalsAreOfPublishedCommits`, `ReviewsAreOfCommits` and
+    `ArchiveCompletes`;
+  - `GatesGetPublished`, which holds with the bug too, since a cancelled
+    publish is no longer pending. That is why the model missed the bug.
+
+  It leaves out `PendingWhileUncommitted` and `GateRecordsGetCommitted`,
+  which the bug breaks. TLC confirms that both are violated with
+  `PublishInRequest = TRUE`.
 - **`ReviewInRequest_reach.cfg`** lists `NeverGateStranded`. `make tla` then
   fails unless TLC reaches a stranded gate with the bug planted.
 
