@@ -102,7 +102,7 @@ The work is committed before each submission into a review.
       the module docstring. Verify: 2.3, 2.4 and 2.5 pass.
 - [x] 3.3 Refuse `approve`, `reject` and `resolve` while publishing, with
       409. Leave `cancel` alone (D4). Verify: 2.6 passes.
-- [ ] 3.4 Log the runner's shutdown and stop in `serve` (D7). Verify: 2.8
+- [x] 3.4 Log the runner's shutdown and stop in `serve` (D7). Verify: 2.8
       passes.
 - [ ] 3.5 Check the README and `docs/` for any statement that a submission
       returns after publishing. Update it if there is one; otherwise say so.
