@@ -45,18 +45,25 @@ the review phase, and the human SHALL still be able to decide.
 - **THEN** the run is in `spec_review`, the run's status shows the push error, and the human can approve it
 
 ### Requirement: Runs need a branch worktree
-A run SHALL start only in a worktree that is on a named branch other than the
-default branch (`main`), so that publishing never pushes `main`.
+A run SHALL live in a worktree on its own branch `change/<change>`, never on
+the default branch (`main`) or a detached HEAD, so that publishing never
+pushes `main`. Because factoryd creates the worktree on that branch (see
+run-worktrees), the root may itself be on `main`.
 
 #### Scenario: Start on main
-- **GIVEN** a worktree with `main` checked out
-- **WHEN** a human starts a run in it
-- **THEN** the request is refused and no run is created
+- **GIVEN** root `/src/repo` with `main` checked out
+- **WHEN** a human starts a run on `demo` in it
+- **THEN** the run is created, its worktree is on `change/demo`, and the root is still on `main`
 
 #### Scenario: Start on a detached HEAD
-- **GIVEN** a worktree with a detached HEAD
-- **WHEN** a human starts a run in it
-- **THEN** the request is refused
+- **GIVEN** root `/src/repo` with a detached HEAD
+- **WHEN** a human starts a run on `demo` in it
+- **THEN** the run's worktree is on `change/demo`, created from the default branch, and the root's HEAD is unchanged
+
+#### Scenario: Publishing pushes the run's branch
+- **GIVEN** run `demo.1` entering `spec_review`
+- **WHEN** factoryd publishes it
+- **THEN** it pushes `change/demo` and nothing else
 
 ### Requirement: Archive sequence
 In `archive`, factoryd SHALL perform these steps in order:

@@ -172,8 +172,17 @@ java -jar ../tools/tla2tools.jar -workers auto -config <M>.cfg <M>.tla
 
 ## Bootstrap note
 
-Refinery does not exist yet as a running factory. Until the factoryd MCP tools
-(`start_workflow`, `get_task`, `run_gate`, `report_progress`,
-`submit_for_review`) are implemented, follow the workflow above manually and use
-the Commands section for gates. Once they exist, every change MUST go through
-them.
+Every change MUST go through factoryd: its MCP tools (`get_task`,
+`run_gate`, `report_progress`, `submit_for_review`, `escalate`) for the agent,
+and `refine` for the human.
+
+- The human keeps `refinery serve` and `refinery runner` running (the runner
+  with a runner token from `refinery token create --role runner`) and starts
+  each change with `refine start <change>` from the main checkout. factoryd
+  creates the branch `change/<change>` and its worktree
+  `<repo>.worktrees/<change>`.
+- Whenever it is the agent's turn, the runner launches a headless agent in
+  that worktree with a run-scoped token. The agent calls `get_task` first and
+  stops when it is no longer its turn. No token is registered by hand.
+- An agent that exits twice without moving the run leaves it stuck; the
+  human re-queues it with `refine retry <run>`.

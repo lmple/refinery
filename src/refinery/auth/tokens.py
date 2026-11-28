@@ -1,6 +1,7 @@
-"""Human and agent tokens: issue, store (hashes only), verify, revoke (D2).
+"""Human, agent and runner tokens: issue, store (hashes only), verify, revoke
+(D2; runner D3).
 
-A token is ``rft_<h|a>_<id>_<secret>``. The id (8 hex) names its file under
+A token is ``rft_<h|a|r>_<id>_<secret>``. The id (8 hex) names its file under
 ``<data>/tokens/``; the secret (64 hex) is only ever stored as its sha256.
 Hex keeps "_" a pure separator, so a token always parses one way.
 """
@@ -23,8 +24,8 @@ from typing import cast
 
 from mcp.server.auth.provider import AccessToken
 
-_FORMAT = re.compile(r"rft_([ha])_([0-9a-f]{8})_([0-9a-f]{64})")
-_LETTER = {"human": "h", "agent": "a"}
+_FORMAT = re.compile(r"rft_([har])_([0-9a-f]{8})_([0-9a-f]{64})")
+_LETTER = {"human": "h", "agent": "a", "runner": "r"}
 
 
 class Role(StrEnum):
@@ -32,6 +33,7 @@ class Role(StrEnum):
 
     HUMAN = "human"
     AGENT = "agent"
+    RUNNER = "runner"  # the runner API only (runner D3)
 
 
 @dataclass(frozen=True)
@@ -75,11 +77,11 @@ class TokenStore:
         self.directory = data_dir / "tokens"
 
     def create(self, role: Role, run_id: str | None = None) -> Issued:
-        """A new token; agent tokens need ``run_id``, human tokens must not have one."""
+        """A new token; agent tokens need ``run_id``, others must not have one."""
         if role is Role.AGENT and run_id is None:
             raise ValueError("an agent token must be bound to a run")
-        if role is Role.HUMAN and run_id is not None:
-            raise ValueError("a human token cannot be bound to a run")
+        if role is not Role.AGENT and run_id is not None:
+            raise ValueError(f"a {role} token cannot be bound to a run")
         self.directory.mkdir(parents=True, exist_ok=True)
         token_id = secrets.token_hex(4)
         while self._path(token_id).exists():
@@ -118,6 +120,24 @@ class TokenStore:
                 dataclasses.replace(token, revoked_at=datetime.now(UTC)), stored_digest
             )
         return True
+
+    def revoke_run(self, run_id: str, keep: str | None = None) -> list[str]:
+        """Revoke every live agent token of ``run_id`` except ``keep``; their ids.
+
+        A claim keeps only the token it issues, so at most one agent of the run
+        can call the tools (Runner.tla TokenOnlyForOpenJob).
+        """
+        live = [
+            t.id
+            for t in self.list()
+            if t.role is Role.AGENT
+            and t.run_id == run_id
+            and not t.revoked
+            and t.id != keep
+        ]
+        for token_id in live:
+            self.revoke(token_id)
+        return live
 
     def list(self) -> list[Token]:
         """Every token, by creation time."""

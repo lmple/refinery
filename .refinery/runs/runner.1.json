@@ -1,0 +1,22 @@
+{
+  "approved": {
+    "spec": "0388af8144bfa8ea560712f4e3d92279c42874b0",
+    "tests": "95664981443223dbfe5ab12b657ed4b92954f508"
+  },
+  "change": "runner",
+  "frozen": [
+    "spec",
+    "tests"
+  ],
+  "phase": "archived",
+  "run_id": "runner.1",
+  "schema": 1,
+  "seq": 10,
+  "started_at": "2026-11-22T22:23:22.473491+00:00",
+  "trace": {
+    "events": 10,
+    "sha256": "ab6252065925135aacdb28394591d3f2d0f51cbb2b0231c7a3809fd441fbfaf9",
+    "verdict": "pass"
+  },
+  "updated_at": "2026-11-28T20:32:07.775821+00:00"
+}

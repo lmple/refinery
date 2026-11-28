@@ -10,6 +10,7 @@ from refinery.review.repo import Tools
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8740
 DEFAULT_SHUTDOWN_TIMEOUT_S = 5.0
+DEFAULT_AGENT_ATTEMPTS = 2
 
 
 @dataclass(frozen=True)
@@ -26,12 +27,14 @@ class ServerConfig:
     tools: Tools = field(default_factory=Tools)  # git, gh, openspec
     # How long open requests get to finish on shutdown before they are cut off.
     shutdown_timeout_s: float = DEFAULT_SHUTDOWN_TIMEOUT_S
+    # Failed attempts that make a run stuck (REFINERY_AGENT_ATTEMPTS).
+    agent_attempts: int = DEFAULT_AGENT_ATTEMPTS
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> "ServerConfig":
         """From REFINERY_DATA_DIR, REFINERY_ROOTS (colon-separated), REFINERY_HOST,
         REFINERY_PORT, REFINERY_TLA_JAR, REFINERY_RUN_SPEC and
-        REFINERY_SHUTDOWN_TIMEOUT (seconds)."""
+        REFINERY_SHUTDOWN_TIMEOUT (seconds) and REFINERY_AGENT_ATTEMPTS."""
         data_dir = environ.get("REFINERY_DATA_DIR")
         roots = environ.get("REFINERY_ROOTS", "")
         return cls(
@@ -43,6 +46,9 @@ class ServerConfig:
             run_spec=_path(environ.get("REFINERY_RUN_SPEC")),
             shutdown_timeout_s=float(
                 environ.get("REFINERY_SHUTDOWN_TIMEOUT", DEFAULT_SHUTDOWN_TIMEOUT_S)
+            ),
+            agent_attempts=int(
+                environ.get("REFINERY_AGENT_ATTEMPTS", DEFAULT_AGENT_ATTEMPTS)
             ),
         )
 

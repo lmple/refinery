@@ -67,7 +67,7 @@ tokens and can do only what their role and their run's current phase allow.
 | Component        | Role                                                                    | MVP |
 |------------------|-------------------------------------------------------------------------|-----|
 | **factoryd**     | FastAPI + SQLite server: runs, stages, events, gates, review queue, scheduler; HTTP/JSON + SSE for UIs, MCP (streamable HTTP) for agents | yes |
-| **runner**       | Pulls jobs from factoryd, creates git worktrees, launches agents headless or in tmux | yes, one machine |
+| **runner**       | Claims jobs from factoryd and launches one headless agent per job, in the run's worktree | yes, one machine |
 | **CLI** (`refine`) | Typer client of the HTTP API                                          | yes |
 | **Web UI**       | Server-rendered HTML + htmx, vendored JS (Mermaid, Cytoscape.js, Observable Plot, CodeMirror) | later |
 | **Emacs client** | Separate package on the same API                                        | later |
@@ -83,9 +83,11 @@ the next change after that is developed the same way.
 
 In scope:
 
-- **Start.** I start a workflow on an OpenSpec change with `refine`. factoryd
-  creates the run, and the local runner creates a worktree and branch and
-  launches Claude Code.
+- **Start.** I start a workflow on an OpenSpec change with `refine start
+  <change>`. factoryd creates the run's branch and worktree
+  (`<repo>.worktrees/<change>`) and the run. The local runner (`refinery
+  runner`, kept running) claims the run whenever it is the agent's turn and
+  launches Claude Code headless in that worktree.
 - **Phases.** spec → model → review gate → tests → review gate → impl →
   verify → archive, as in AGENTS.md. Each transition goes through factoryd,
   which refuses out-of-order transitions. The agent works only through the
@@ -146,9 +148,11 @@ In order; each builds on the one before it.
 5. **`runner`.** `spec/Runner.tla` models job claiming, runner crash and
    restart, and cancellation, with invariants such as "a job is held by at
    most one runner" and "a cancelled run leaves no agent running".
-   Implementation: the local runner pulls jobs from factoryd, creates the
-   worktree and branch, and launches Claude Code headless or in tmux through
-   the subprocess wrapper. Completes the MVP.
+   Implementation: factoryd creates the run's worktree and branch at start
+   (it owns git on worktrees already, and the run record must exist when the
+   run starts); the local runner claims jobs from factoryd and launches Claude
+   Code headless, one job per agent turn, through the subprocess wrapper.
+   Completes the MVP.
 
 After the MVP, the **web UI** comes first: run list, live events (SSE), the
 review queue, and starting and cancelling runs from the browser.

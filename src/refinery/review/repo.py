@@ -81,6 +81,39 @@ class Repo:
         name = _text(result) if result.exit_code == 0 else ""
         return name.removeprefix("origin/") or "main"
 
+    async def worktrees(self) -> list[tuple[Path, str | None]]:
+        """Every worktree of the repository: its path and branch (None: detached)."""
+        result = await self._git("worktree", "list", "--porcelain")
+        found: list[tuple[Path, str | None]] = []
+        for block in (result.stdout or "").split("\n\n"):
+            fields: dict[str, str] = {}
+            for line in block.splitlines():
+                key, _, value = line.partition(" ")
+                fields[key] = value
+            if "worktree" not in fields:
+                continue
+            branch = fields.get("branch")
+            short = None if branch is None else branch.removeprefix("refs/heads/")
+            found.append((Path(fields["worktree"]), short))
+        return found
+
+    async def has_branch(self, branch: str) -> bool:
+        """Whether the local branch ``branch`` exists."""
+        result = await self._git(
+            "show-ref", "--verify", "--quiet", f"refs/heads/{branch}", ok=(0, 1)
+        )
+        return result.exit_code == 0
+
+    async def add_worktree(
+        self, path: Path, branch: str, new_from: str | None = None
+    ) -> None:
+        """Add a worktree at ``path`` on ``branch``; create the branch from
+        ``new_from`` if given."""
+        if new_from is None:
+            await self._git("worktree", "add", "-q", str(path), branch)
+        else:
+            await self._git("worktree", "add", "-q", "-b", branch, str(path), new_from)
+
     async def dirty_paths(self) -> list[str]:
         """Uncommitted or untracked, non-ignored paths outside ``.refinery/``."""
         result = await self._git("status", "--porcelain", "-z", "--untracked-files=all")

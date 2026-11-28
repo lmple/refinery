@@ -64,6 +64,10 @@ class RunStore:
         """Every known run, ordered by run id."""
         return self._index.runs()
 
+    def active_run(self, change: str) -> str | None:
+        """The unfinished run on ``change``, if any."""
+        return self._index.active_run(change)
+
     def worktree(self, run_id: str) -> Path:
         """The worktree holding the run's record; ``KeyError`` if unknown."""
         path = self._index.record_path(run_id)

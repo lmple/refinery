@@ -106,6 +106,26 @@ def read_record(path: Path) -> RunRecord:
     return from_json(path.read_text(encoding="utf-8"))
 
 
+def worktrees_dir(root: Path) -> Path:
+    """The directory of the run worktrees factoryd creates for ``root``."""
+    return root.parent / f"{root.name}.worktrees"
+
+
+def search_roots(roots: Sequence[Path]) -> list[Path]:
+    """Each root, then each direct subdirectory of its worktrees directory.
+
+    A glob rather than ``git worktree list``: no subprocess at startup, and the
+    layout is factoryd's own (runner D2).
+    """
+    found: list[Path] = []
+    for root in roots:
+        found.append(root)
+        worktrees = worktrees_dir(root)
+        if worktrees.is_dir():
+            found.extend(sorted(p for p in worktrees.iterdir() if p.is_dir()))
+    return found
+
+
 def find_records(roots: Sequence[Path]) -> dict[str, tuple[RunRecord, Path]]:
     """Every run record under ``roots``; of two copies, the higher seq wins."""
     found: dict[str, tuple[RunRecord, Path]] = {}
