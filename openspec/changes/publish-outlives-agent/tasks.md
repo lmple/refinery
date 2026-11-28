@@ -104,8 +104,10 @@ The work is committed before each submission into a review.
       409. Leave `cancel` alone (D4). Verify: 2.6 passes.
 - [x] 3.4 Log the runner's shutdown and stop in `serve` (D7). Verify: 2.8
       passes.
-- [ ] 3.5 Check the README and `docs/` for any statement that a submission
+- [x] 3.5 Check the README and `docs/` for any statement that a submission
       returns after publishing. Update it if there is one; otherwise say so.
+      None: the README doesn't mention publishing, and `docs/vision.md`
+      already says `submit_for_review` returns at once.
 
 ## 4. Verify
 
