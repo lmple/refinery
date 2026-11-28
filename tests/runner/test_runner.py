@@ -407,18 +407,29 @@ def test_shutdown_with_a_running_agent(fx: Factory, fake: FakeClaude) -> None:
             run_id, _ = await start(served.workflow, fx)
             env = runner_subprocess_env(fx, fake, served.url, token)
             proc = await asyncio.create_subprocess_exec(
-                *runner_subprocess_argv(), env=env
+                *runner_subprocess_argv(), env=env, stderr=asyncio.subprocess.PIPE
             )
             try:
                 await until(lambda: bool(fake.pids(run_id)), what="a launch")
                 pid = fake.pids(run_id)[0]
                 proc.send_signal(signal.SIGTERM)
-                await asyncio.wait_for(proc.wait(), timeout=GRACE_S + 10)
+                _, stderr = await asyncio.wait_for(
+                    proc.communicate(), timeout=GRACE_S + 10
+                )
             finally:
                 if proc.returncode is None:
                     proc.kill()
                     await proc.wait()
             assert not alive(pid)
+            # Requirement: Runner shutdown ("Shutdown is logged")
+            assert proc.returncode == 0
+            log = stderr.decode().splitlines()
+            shutting = [i for i, line in enumerate(log) if "shutting down" in line]
+            stopped = [i for i, line in enumerate(log) if "runner stopped" in line]
+            assert len(shutting) == 1, log
+            assert "SIGTERM" in log[shutting[0]]
+            assert len(stopped) == 1, log
+            assert shutting[0] < stopped[0]
             released = events(fx, run_id, "Release")
             assert [(e["job"], e["why"]) for e in released] == [
                 ("demo.1.j1", "runner_shutdown")

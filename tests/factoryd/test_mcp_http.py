@@ -1,12 +1,15 @@
 """End to end over real HTTP (mcp-workflow): uvicorn serves create_app on an
 ephemeral port inside the test's event loop; the MCP SDK client talks to it.
-Covers authentication (access-tokens), the tool list, a role refusal and a
-start -> get_task -> submit round trip (agent-tools)."""
+Covers authentication (access-tokens), the tool list, a role refusal, a
+start -> get_task -> submit round trip (agent-tools), and an agent killed
+while its submission is publishing (review-publishing)."""
 
 import asyncio
+import contextlib
 import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import cast
 
 import httpx2
@@ -14,19 +17,30 @@ import uvicorn
 from mcp import types
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from starlette.applications import Starlette
 
 from refinery.auth.tokens import Role, TokenStore
 from refinery.factoryd.app import create_app
 from refinery.factoryd.mcp import TOOLS
+from refinery.factoryd.workflow import Workflow
+from refinery.review.publish import read_state
 from tests.factoryd.conftest import Factory
-from tests.gate.conftest import CHANGE, git
+from tests.gate.conftest import BRANCH, CHANGE, git
+from tests.review.conftest import PR_URL, ReviewFactory, review_factory
 
 
 @asynccontextmanager
 async def serving(fx: Factory) -> AsyncGenerator[str]:
     """factoryd on 127.0.0.1:<ephemeral>; yields the /mcp URL."""
+    async with serving_app(create_app(fx.config)) as url:
+        yield url
+
+
+@asynccontextmanager
+async def serving_app(app: Starlette) -> AsyncGenerator[str]:
+    """``app`` on 127.0.0.1:<ephemeral>; yields the /mcp URL."""
     config = uvicorn.Config(
-        create_app(fx.config),
+        app,
         host="127.0.0.1",
         port=0,
         lifespan="on",
@@ -220,3 +234,51 @@ def test_runner_token_cannot_use_the_tools(fx: Factory) -> None:
                 assert refused.is_error
 
     run(fx, scenario)
+
+
+# review-publishing, Requirement: Publishing is factoryd's work
+
+
+def test_agent_killed_while_publishing(tmp_path: Path) -> None:
+    rf: ReviewFactory = review_factory(tmp_path)
+    token = human_token(rf)
+    git(rf.root, "checkout", "-q", "main")  # runs start from the main checkout
+    app = create_app(rf.config)
+
+    async def agent_submits(url: str, agent_token: str) -> None:
+        async with session(url, agent_token) as agent:
+            await agent.call_tool("submit_for_review", {})
+            await asyncio.Event().wait()  # keep the connection until killed
+
+    async def scenario() -> None:
+        async with serving_app(app) as url:
+            async with session(url, token) as human:
+                payload(
+                    await human.call_tool(
+                        "start_workflow", {"change": CHANGE, "root": str(rf.root)}
+                    )
+                )
+            agent_token = TokenStore(rf.data).create(Role.AGENT, run_id="demo.1")
+            async with session(url, agent_token.secret) as agent:
+                submitted = payload(await agent.call_tool("submit_for_review", {}))
+                assert submitted["phase"] == "model"
+            gh = rf.block_gh("pr create")
+            killed = asyncio.create_task(agent_submits(url, agent_token.secret))
+            await gh.blocked()
+            killed.cancel()  # the runner kills the agent: its connection closes
+            with contextlib.suppress(asyncio.CancelledError):
+                await killed
+            await asyncio.sleep(0.5)  # let factoryd notice the disconnect
+            gh.release()
+            workflow = cast(Workflow, app.state.workflow)
+            await asyncio.wait_for(workflow.wait_idle(), timeout=20)
+            worktree = workflow.store.worktree("demo.1")
+            state = read_state(rf.data, "demo.1")
+            assert (state.pr, state.published) == (
+                PR_URL,
+                git(worktree, "rev-parse", "HEAD"),
+            )
+            record = git(rf.remote, "show", f"{BRANCH}:.refinery/runs/demo.1.json")
+            assert json.loads(record)["phase"] == "spec_review"
+
+    asyncio.run(scenario())

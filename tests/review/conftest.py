@@ -4,7 +4,11 @@
 
 Fakes:
 - ``gh`` logs every call to ``fakes/gh.log`` and plays one PR: ``pr view``
-  answers once ``pr create`` ran, ``pr ready`` clears the draft flag.
+  answers once ``pr create`` ran, ``pr ready`` clears the draft flag. It can
+  be held (``ReviewFactory.block_gh``): while ``fakes/gh_block`` names a call
+  (``pr create``, ``pr view``) and ``fakes/gh_release`` does not exist, that
+  call appends itself to ``fakes/gh_blocked.log`` and waits, so a publish can
+  be kept in flight on purpose. Without ``gh_block`` it never waits.
 - ``openspec archive <change> --yes`` moves ``openspec/changes/<change>`` into
   ``openspec/changes/archive/<date>-<change>``; it logs to ``fakes/openspec.log``
   and fails while ``fakes/openspec_fails`` exists.
@@ -13,6 +17,7 @@ Fakes:
 
 import asyncio
 import dataclasses
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +39,13 @@ P = Phase
 PR_URL = "https://github.example/lmple/refinery/pull/7"
 
 FAKE_GH = """#!/bin/sh
+if [ -f "{fakes}/gh_block" ] && [ ! -f "{fakes}/gh_release" ]; then
+  case "$1 $2" in
+    "$(cat "{fakes}/gh_block")")
+      echo "$*" >> "{fakes}/gh_blocked.log"
+      while [ ! -f "{fakes}/gh_release" ]; do sleep 0.05; done ;;
+  esac
+fi
 echo "$*" >> "{fakes}/gh.log"
 case "$1 $2" in
   "pr view")
@@ -76,6 +88,30 @@ class SwitchableValidator:
         return ValidationResult(self.passed, "" if self.passed else "rejected (test)")
 
 
+@dataclass(frozen=True)
+class HeldGh:
+    """A ``gh`` call held in flight until ``release`` (see ``block_gh``)."""
+
+    fakes: Path
+
+    def calls(self) -> list[str]:
+        """The calls that were held so far."""
+        path = self.fakes / "gh_blocked.log"
+        return path.read_text().splitlines() if path.exists() else []
+
+    async def blocked(self, limit_s: float = 10.0) -> None:
+        """Wait until a call is being held."""
+        deadline = time.monotonic() + limit_s
+        while not self.calls():
+            if time.monotonic() > deadline:
+                raise AssertionError(f"gh was never held ({self.fakes})")
+            await asyncio.sleep(0.02)
+
+    def release(self) -> None:
+        """Let the held call, and every later one, through."""
+        (self.fakes / "gh_release").touch()
+
+
 def _script(path: Path, text: str) -> Path:
     path.write_text(text)
     path.chmod(0o755)
@@ -109,6 +145,13 @@ class ReviewFactory(Factory):
         else:
             path.unlink(missing_ok=True)
 
+    def block_gh(self, call: str = "pr create") -> HeldGh:
+        """From now on, hold the next ``gh <call>`` until released."""
+        for name in ("gh_release", "gh_blocked.log"):
+            (self.fakes / name).unlink(missing_ok=True)
+        (self.fakes / "gh_block").write_text(call)
+        return HeldGh(self.fakes)
+
     def log(self, tool: str) -> list[str]:
         path = self.fakes / f"{tool}.log"
         return path.read_text().splitlines() if path.exists() else []
@@ -140,6 +183,11 @@ class ReviewFactory(Factory):
 
 @pytest.fixture
 def rf(tmp_path: Path) -> ReviewFactory:
+    return review_factory(tmp_path)
+
+
+def review_factory(tmp_path: Path) -> ReviewFactory:
+    """A ReviewFactory under ``tmp_path`` (the ``rf`` fixture, for reuse)."""
     root, data, behaviours = (
         tmp_path / "repo",
         tmp_path / "data",
@@ -172,8 +220,9 @@ async def started(
 async def to_review(
     wf: Workflow, rf: ReviewFactory, run_id: str, agent: Principal
 ) -> None:
-    """Agent submissions up to spec_review (spec, then model)."""
+    """Agent submissions up to spec_review (spec, then model), published."""
     await to_phase(wf, rf, run_id, agent, P.SPEC_REVIEW)
+    await wf.wait_idle()
 
 
 async def to_final_review(
@@ -183,6 +232,7 @@ async def to_final_review(
     await to_review(wf, rf, run_id, agent)
     await review.approve(run_id)
     await wf.submit_for_review(agent)  # tests -> tests_review
+    await wf.wait_idle()
     await review.approve(run_id)
     await wf.submit_for_review(agent)  # impl -> verify, gate starts
     await wf.wait_idle()

@@ -372,6 +372,15 @@ class Workflow:
         if state.last_error:
             _log.warning("publishing %s: %s", run_id, state.last_error)
 
+    def schedule_publish(self, run_id: str) -> None:
+        """Run ``self.publish(run_id)`` in the background, behind the run's
+        queued work; only ``close`` can stop it, never the caller (D1, D2)."""
+        raise NotImplementedError
+
+    def publishing(self, run_id: str) -> bool:
+        """Whether a publish of the run is scheduled and has not ended (D1)."""
+        raise NotImplementedError
+
     def schedule_archive(self, run_id: str) -> None:
         """Run (or resume) the archive sequence in the background."""
         self._schedule(run_id, self._archive(run_id))
