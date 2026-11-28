@@ -111,7 +111,7 @@ The work is committed before each submission into a review.
 
 ## 4. Verify
 
-- [ ] 4.1 Verify: `make gate` is green, and `make tla-big` reports no
+- [x] 4.1 Verify: `make gate` is green, and `make tla-big` reports no
       violation.
 - [ ] 4.2 End to end, by hand, in a scratch clone with a bare remote, a
       `gh` that sleeps 15 s on `pr create`, and a fake `claude` that calls
