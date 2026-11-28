@@ -1,21 +1,22 @@
 {
   "approved": {
     "spec": "695fe4ae268c9f17606a8d14705fee0d8417281a",
-    "tests": null
+    "tests": "9f8492f0fc5c1d2f18259b3b43c04e44dee2325c"
   },
   "change": "web-ui",
   "frozen": [
-    "spec"
+    "spec",
+    "tests"
   ],
-  "phase": "tests_review",
+  "phase": "final_review",
   "run_id": "web-ui.1",
   "schema": 1,
-  "seq": 5,
+  "seq": 8,
   "started_at": "2026-11-28T20:43:12.468815+00:00",
   "trace": {
     "events": null,
     "sha256": null,
     "verdict": "none"
   },
-  "updated_at": "2026-11-28T21:21:04.005451+00:00"
+  "updated_at": "2026-11-28T22:05:17.694608+00:00"
 }
