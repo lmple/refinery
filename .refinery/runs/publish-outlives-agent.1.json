@@ -1,0 +1,19 @@
+{
+  "approved": {
+    "spec": null,
+    "tests": null
+  },
+  "change": "publish-outlives-agent",
+  "frozen": [],
+  "phase": "spec_review",
+  "run_id": "publish-outlives-agent.1",
+  "schema": 1,
+  "seq": 3,
+  "started_at": "2026-11-28T21:07:51.724777+00:00",
+  "trace": {
+    "events": null,
+    "sha256": null,
+    "verdict": "none"
+  },
+  "updated_at": "2026-11-28T21:45:10.815879+00:00"
+}
