@@ -112,7 +112,8 @@ async def human(wf: Workflow, fx: Factory, run_id: str, name: Action) -> RunReco
 async def to_phase(
     wf: Workflow, fx: Factory, run_id: str, agent: Principal, target: Phase
 ) -> None:
-    """Drive a run with agent submissions and human approvals up to ``target``."""
+    """Drive a run with agent submissions and human approvals up to ``target``,
+    each one's publishing finished before the next."""
     steps: list[tuple[Phase, Callable[[], Awaitable[object]]]] = [
         (P.SPEC, lambda: wf.submit_for_review(agent)),
         (P.MODEL, lambda: wf.submit_for_review(agent)),
@@ -125,6 +126,7 @@ async def to_phase(
             return
         assert wf.store.get(run_id).phase is phase
         await step()
+        await wf.wait_idle()
     assert wf.store.get(run_id).phase is target
 
 

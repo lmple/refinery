@@ -237,12 +237,21 @@ class Runner:
 
 
 async def serve(config: RunnerConfig) -> None:
-    """``refinery runner``: run until SIGINT or SIGTERM."""
+    """``refinery runner``: run until SIGINT or SIGTERM, logging the shutdown
+    so a stopped runner never looks like a crash (D7)."""
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
+
+    def shut_down(sig: signal.Signals) -> None:
+        _log.info("runner shutting down on %s", sig.name)
+        stop.set()
+
     for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, stop.set)
-    await Runner(config).run(stop)
+        loop.add_signal_handler(sig, shut_down, sig)
+    try:
+        await Runner(config).run(stop)
+    finally:
+        _log.info("runner stopped")
 
 
 async def _until_answered[T](

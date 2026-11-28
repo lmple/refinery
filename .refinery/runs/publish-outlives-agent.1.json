@@ -1,0 +1,22 @@
+{
+  "approved": {
+    "spec": "7a018b5c2c489db4ca1e47a16ca4bb2b25f8e7f9",
+    "tests": "aa670313ad3f23446b8fe07e35dd79d2a8fd6597"
+  },
+  "change": "publish-outlives-agent",
+  "frozen": [
+    "spec",
+    "tests"
+  ],
+  "phase": "final_review",
+  "run_id": "publish-outlives-agent.1",
+  "schema": 1,
+  "seq": 8,
+  "started_at": "2026-11-28T21:07:51.724777+00:00",
+  "trace": {
+    "events": null,
+    "sha256": null,
+    "verdict": "none"
+  },
+  "updated_at": "2026-11-28T22:20:06.772452+00:00"
+}

@@ -1,11 +1,19 @@
-"""Scenarios of specs/review-queue/spec.md (review-queue) against Review."""
+"""Scenarios of specs/review-queue/spec.md (review-queue) against Review, and
+"Decisions wait for publishing" (review-publishing, publish-outlives-agent)."""
+
+import asyncio
+from collections.abc import Awaitable
 
 import pytest
 
-from refinery.factoryd.workflow import Workflow
+from refinery.auth.tokens import Principal
+from refinery.factoryd.workflow import Json, Workflow
+from refinery.review.publish import read_state
 from refinery.review.service import Review, ReviewError
 from refinery.run.model import Action, BugKind, Phase
+from tests.factoryd.conftest import to_phase
 from tests.review.conftest import (
+    HeldGh,
     ReviewFactory,
     commit_file,
     started,
@@ -37,6 +45,7 @@ def test_reject_the_tests_with_a_note(rf: ReviewFactory) -> None:
         await to_review(wf, rf, run_id, agent)
         await review.approve(run_id)
         await wf.submit_for_review(agent)  # tests -> tests_review
+        await wf.wait_idle()
         result = await review.reject(run_id, "test 4 tests nothing")
         assert result["phase"] == "tests"
         last = wf.store.events(run_id)[-1]
@@ -117,6 +126,7 @@ def test_dirty_worktree_at_approval(rf: ReviewFactory) -> None:
         await to_review(wf, rf, run_id, agent)
         await review.approve(run_id)
         await wf.submit_for_review(agent)  # tests -> tests_review
+        await wf.wait_idle()
         (rf.root / "tests" / "test_x.py").write_text("# edited after submitting\n")
         with pytest.raises(ReviewError) as refused:
             await review.approve(run_id)
@@ -148,8 +158,10 @@ async def _escalated(wf: Workflow, review: Review, rf: ReviewFactory) -> str:
     await to_review(wf, rf, run_id, agent)
     await review.approve(run_id)
     await wf.submit_for_review(agent)
+    await wf.wait_idle()
     await review.approve(run_id)  # impl
     await wf.escalate(agent, BugKind.TEST_BUG.value, "test 2 contradicts scenario 1")
+    await wf.wait_idle()
     assert wf.store.get(run_id).phase is P.ESCALATED
     return run_id
 
@@ -229,6 +241,7 @@ def test_queue_contents(rf: ReviewFactory) -> None:
         await to_review(wf, rf, b, agent_b)
         await review.approve(b)
         await wf.submit_for_review(agent_b)
+        await wf.wait_idle()
         await review.approve(b)  # b.1 now in impl
         c = await _escalated(wf, review, rf)
         queue = await review.queue()
@@ -249,5 +262,138 @@ def test_show_a_run(rf: ReviewFactory) -> None:
         shown = await review.show(run_id)
         assert (shown["run_id"], shown["phase"]) == (run_id, "spec_review")
         assert {"frozen", "last_decision", "pr", "publish_error", "gate"} <= set(shown)
+
+    rf.run_review(scenario)
+
+
+# Requirement: Decisions wait for publishing
+
+
+async def refused_while_publishing(decision: Awaitable[Json]) -> None:
+    """``decision`` is refused with 409, saying publishing is in progress."""
+    with pytest.raises(ReviewError) as refused:
+        await decision
+    assert refused.value.status == 409
+    assert "publishing" in refused.value.message
+    assert "in progress" in refused.value.message
+
+
+async def held_at_spec_review(
+    wf: Workflow, rf: ReviewFactory
+) -> tuple[str, HeldGh, asyncio.Task[Json]]:
+    """demo.1 submitted into spec_review, its publish held in ``gh pr create``;
+    returns the run, the held gh and the submitting call."""
+    run_id, agent = await started(wf, rf)
+    await to_phase(wf, rf, run_id, agent, P.MODEL)
+    gh = rf.block_gh("pr create")
+    call = asyncio.create_task(wf.submit_for_review(agent))
+    await gh.blocked()
+    assert wf.store.get(run_id).phase is P.SPEC_REVIEW
+    return run_id, gh, call
+
+
+async def finish(wf: Workflow, gh: HeldGh, call: asyncio.Task[Json]) -> None:
+    """Release gh and let the publish (and the call) end."""
+    gh.release()
+    await call
+    await wf.wait_idle()
+
+
+def test_approval_during_and_after_publishing(rf: ReviewFactory) -> None:
+    async def scenario(wf: Workflow, review: Review) -> None:
+        run_id, gh, call = await held_at_spec_review(wf, rf)
+        before = wf.store.events(run_id)
+        await refused_while_publishing(review.approve(run_id))
+        assert wf.store.get(run_id).phase is P.SPEC_REVIEW
+        assert wf.store.events(run_id) == before
+        await finish(wf, gh, call)
+        assert (await review.approve(run_id))["phase"] == "tests"
+        assert wf.store.events(run_id)[-1].name is A.APPROVE_SPEC
+
+    rf.run_review(scenario)
+
+
+def test_approval_with_head_unchanged_since_the_previous_gate(
+    rf: ReviewFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario(wf: Workflow, review: Review) -> None:
+        run_id, agent = await started(wf, rf)
+        await to_review(wf, rf, run_id, agent)
+        await review.reject(run_id, "scenario 3 has no THEN")
+        await wf.submit_for_review(agent)  # spec -> model
+        head = rf.current_head()
+        assert read_state(rf.data, run_id).published == head
+        real = wf.publish
+        entered, go = asyncio.Event(), asyncio.Event()
+
+        async def held_before_committing(run: str) -> None:
+            entered.set()
+            await go.wait()
+            await real(run)
+
+        monkeypatch.setattr(wf, "publish", held_before_committing)
+        call = asyncio.create_task(wf.submit_for_review(agent))  # -> spec_review
+        await asyncio.wait_for(entered.wait(), timeout=10)
+        assert wf.store.get(run_id).phase is P.SPEC_REVIEW
+        assert rf.current_head() == head  # the record is not committed yet
+        await refused_while_publishing(review.approve(run_id))
+        assert wf.store.get(run_id).phase is P.SPEC_REVIEW
+        go.set()
+        await call
+        await wf.wait_idle()
+
+    rf.run_review(scenario)
+
+
+def test_rejection_during_publishing(rf: ReviewFactory) -> None:
+    async def scenario(wf: Workflow, review: Review) -> None:
+        run_id, gh, call = await held_at_spec_review(wf, rf)
+        before = wf.store.events(run_id)
+        await refused_while_publishing(review.reject(run_id, "scenario 3 is vague"))
+        assert wf.store.get(run_id).phase is P.SPEC_REVIEW
+        assert wf.store.events(run_id) == before
+        await finish(wf, gh, call)
+
+    rf.run_review(scenario)
+
+
+async def _in_impl(
+    wf: Workflow, review: Review, rf: ReviewFactory
+) -> tuple[str, Principal]:
+    run_id, agent = await started(wf, rf)
+    await to_review(wf, rf, run_id, agent)
+    await review.approve(run_id)
+    await wf.submit_for_review(agent)  # tests -> tests_review
+    await wf.wait_idle()
+    await review.approve(run_id)
+    assert wf.store.get(run_id).phase is P.IMPL
+    return run_id, agent
+
+
+def test_resolution_during_publishing(rf: ReviewFactory) -> None:
+    async def scenario(wf: Workflow, review: Review) -> None:
+        run_id, agent = await _in_impl(wf, review, rf)
+        gh = rf.block_gh("pr view")
+        call = asyncio.create_task(
+            wf.escalate(agent, BugKind.SPEC_BUG.value, "scenario 2 contradicts D3")
+        )
+        await gh.blocked()
+        assert wf.store.get(run_id).phase is P.ESCALATED
+        before = wf.store.events(run_id)
+        await refused_while_publishing(review.resolve(run_id, "spec"))
+        assert wf.store.get(run_id).phase is P.ESCALATED
+        assert wf.store.events(run_id) == before
+        await finish(wf, gh, call)
+        assert (await review.resolve(run_id, "spec"))["phase"] == "spec"
+
+    rf.run_review(scenario)
+
+
+def test_cancel_during_publishing(rf: ReviewFactory) -> None:
+    async def scenario(wf: Workflow, review: Review) -> None:
+        run_id, gh, call = await held_at_spec_review(wf, rf)
+        assert (await review.cancel(run_id))["phase"] == "cancelled"
+        assert wf.store.get(run_id).phase is P.CANCELLED
+        await finish(wf, gh, call)
 
     rf.run_review(scenario)

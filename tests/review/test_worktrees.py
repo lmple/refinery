@@ -228,8 +228,10 @@ def test_restart_keeps_a_run_in_a_worktree(rf: ReviewFactory) -> None:
         assert agent is not None
         await wf.submit_for_review(agent)  # spec -> model
         await wf.submit_for_review(agent)  # model -> spec_review
+        await wf.wait_idle()
         await review.approve("demo.1")
         await wf.submit_for_review(agent)  # tests -> tests_review
+        await wf.wait_idle()
 
     run_with(rf, first)
     assert not (rf.root / ".refinery" / "runs" / "demo.1.json").exists()
@@ -283,6 +285,7 @@ def test_publishing_pushes_the_runs_branch(rf: ReviewFactory) -> None:
         assert agent is not None
         await wf.submit_for_review(agent)  # spec -> model
         await wf.submit_for_review(agent)  # model -> spec_review: published
+        await wf.wait_idle()
         assert wf.store.get("demo.1").phase is P.SPEC_REVIEW
 
     run_with(rf, scenario)

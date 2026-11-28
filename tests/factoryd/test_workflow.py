@@ -1,6 +1,7 @@
 """Scenarios of specs/agent-tools/spec.md (mcp-workflow) against the Workflow
 service, with Principals standing in for verified tokens."""
 
+import asyncio
 from pathlib import Path
 from typing import cast
 
@@ -21,6 +22,7 @@ from tests.factoryd.conftest import (
     to_phase,
 )
 from tests.gate.conftest import BRANCH, CHANGE, git
+from tests.review.conftest import ReviewFactory, review_factory
 from tests.run.helpers import request
 
 A = Action
@@ -279,6 +281,58 @@ def test_submitting_implementation_starts_the_gate(fx: Factory) -> None:
         assert (last.name, last.gate) == (A.PASS_GATE, "g1")
 
     fx.run(scenario)
+
+
+# Requirement: Tools do not wait for publishing (publish-outlives-agent)
+
+
+@pytest.fixture
+def rf(tmp_path: Path) -> ReviewFactory:
+    """A factory with a remote and a fake gh that can be held."""
+    return review_factory(tmp_path)
+
+
+def test_submitting_does_not_wait_for_publishing(rf: ReviewFactory) -> None:
+    async def scenario(wf: Workflow) -> None:
+        run_id, agent = await start(wf, rf)
+        await to_phase(wf, rf, run_id, agent, P.MODEL)
+        gh = rf.block_gh("pr create")
+        result = await asyncio.wait_for(wf.submit_for_review(agent), timeout=5)
+        assert result["phase"] == "spec_review"
+        assert result["publish"] == "started"
+        await gh.blocked()  # the publish goes on after the answer
+        gh.release()
+        await wf.wait_idle()
+
+    rf.run(scenario)
+
+
+def test_escalating_does_not_wait_for_publishing(rf: ReviewFactory) -> None:
+    async def scenario(wf: Workflow) -> None:
+        run_id, agent = await start(wf, rf)
+        await to_phase(wf, rf, run_id, agent, P.IMPL)
+        gh = rf.block_gh("pr view")
+        result = await asyncio.wait_for(
+            wf.escalate(agent, "spec_bug", "scenario 2 contradicts D3"), timeout=5
+        )
+        assert result["phase"] == "escalated"
+        assert result["publish"] == "started"
+        await gh.blocked()
+        gh.release()
+        await wf.wait_idle()
+
+    rf.run(scenario)
+
+
+def test_no_publish_outside_a_gate(rf: ReviewFactory) -> None:
+    async def scenario(wf: Workflow) -> None:
+        run_id, agent = await start(wf, rf)
+        result = await wf.submit_for_review(agent)
+        assert result["phase"] == "model"
+        assert "publish" not in result
+        assert wf.store.get(run_id).phase is P.MODEL
+
+    rf.run(scenario)
 
 
 # Requirement: Escalating

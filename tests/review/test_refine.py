@@ -1,6 +1,7 @@
 """Requirement "The refine CLI" (human-api, review-queue): refine against a
 factoryd served in a background thread (the CLI is synchronous)."""
 
+import asyncio
 import json
 import threading
 import time
@@ -25,17 +26,22 @@ runner = CliRunner()
 
 @contextmanager
 def serving(rf: ReviewFactory) -> Generator[str]:
-    """factoryd in a thread on an ephemeral port; yields its base URL."""
+    """factoryd in a thread on an ephemeral port; yields its base URL once
+    startup's re-publishing (Recover) has finished."""
+    factoryd = create_app(rf.config, validator=rf.validator)
     server = uvicorn.Server(
         uvicorn.Config(
-            create_app(rf.config, validator=rf.validator),
+            factoryd,
             host="127.0.0.1",
             port=0,
             lifespan="on",
             log_level="warning",
         )
     )
-    thread = threading.Thread(target=server.run, daemon=True)
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(
+        target=lambda: loop.run_until_complete(server.serve()), daemon=True
+    )
     thread.start()
     deadline = time.monotonic() + 15
     while not server.started:
@@ -43,10 +49,13 @@ def serving(rf: ReviewFactory) -> Generator[str]:
         time.sleep(0.02)
     port = server.servers[0].sockets[0].getsockname()[1]
     try:
+        workflow = cast(Workflow, factoryd.state.workflow)
+        asyncio.run_coroutine_threadsafe(workflow.wait_idle(), loop).result(15)
         yield f"http://127.0.0.1:{port}"
     finally:
         server.should_exit = True
         thread.join(timeout=15)
+        loop.close()
 
 
 def at_tests_review(rf: ReviewFactory) -> str:
@@ -57,6 +66,7 @@ def at_tests_review(rf: ReviewFactory) -> str:
         await to_review(wf, rf, run_id, agent)
         await review.approve(run_id)
         await wf.submit_for_review(agent)
+        await wf.wait_idle()
         return run_id
 
     return rf.run_review(prepare)
