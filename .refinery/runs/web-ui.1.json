@@ -8,15 +8,15 @@
     "spec",
     "tests"
   ],
-  "phase": "final_review",
+  "phase": "archived",
   "run_id": "web-ui.1",
   "schema": 1,
-  "seq": 8,
+  "seq": 10,
   "started_at": "2026-11-28T20:43:12.468815+00:00",
   "trace": {
-    "events": null,
-    "sha256": null,
-    "verdict": "none"
+    "events": 10,
+    "sha256": "9117ddb71b4b271fa59b5fa97d4f410f6623bcf812c25f0fc87dd84273cdd1df",
+    "verdict": "pass"
   },
-  "updated_at": "2026-11-28T22:05:17.694608+00:00"
+  "updated_at": "2026-11-28T22:07:16.603825+00:00"
 }
