@@ -114,6 +114,11 @@ class Review:
             "job": self.workflow.jobs.view(run_id),
         }
 
+    async def history(self, run_id: str) -> Json:
+        """``{events, progress}``: the run's events as event-log JSON in seq
+        order, and its last 20 progress entries; 404 for an unknown run."""
+        raise NotImplementedError
+
     # Acting
 
     async def start(self, who: Principal, change: str, root: str) -> Json:

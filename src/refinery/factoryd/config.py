@@ -11,6 +11,7 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8740
 DEFAULT_SHUTDOWN_TIMEOUT_S = 5.0
 DEFAULT_AGENT_ATTEMPTS = 2
+DEFAULT_UI_POLL_S = 1.0
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,8 @@ class ServerConfig:
     shutdown_timeout_s: float = DEFAULT_SHUTDOWN_TIMEOUT_S
     # Failed attempts that make a run stuck (REFINERY_AGENT_ATTEMPTS).
     agent_attempts: int = DEFAULT_AGENT_ATTEMPTS
+    # How often the UI's live streams re-render (REFINERY_UI_POLL, seconds).
+    ui_poll_s: float = DEFAULT_UI_POLL_S
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> "ServerConfig":

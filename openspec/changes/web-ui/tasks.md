@@ -19,7 +19,7 @@ The work is committed before each submission into a review.
 
 ## 1. Tests (written failing; frozen after the tests review gate)
 
-- [ ] 1.0 Write the skeleton, with new behaviour raising
+- [x] 1.0 Write the skeleton, with new behaviour raising
       `NotImplementedError`:
       - `refinery.web.html` (`Html`, `el`, `page`);
       - `refinery.web.views` (render functions, `actions_for`);
@@ -33,7 +33,7 @@ The work is committed before each submission into a review.
       - `app.state.closing`.
 
       Verify: `uv run pyright` is clean.
-- [ ] 1.1 In `tests/web/test_html.py`, write unit tests and hypothesis
+- [x] 1.1 In `tests/web/test_html.py`, write unit tests and hypothesis
       properties:
       - any string, as text or as an attribute value, parses back (stdlib
         `html.parser`) to exactly that string, with no other element or
@@ -42,7 +42,7 @@ The work is committed before each submission into a review.
       - only `https://` PR URLs become links.
 
       Verify: they fail with `NotImplementedError`.
-- [ ] 1.2 In `tests/web/test_views.py`, write:
+- [x] 1.2 In `tests/web/test_views.py`, write:
       - `actions_for` over every phase, stuck and not, and archive finished
         or not, matching the table in design D6;
       - the runs page and run page from fixed `Review` views (queue order,
@@ -51,7 +51,7 @@ The work is committed before each submission into a review.
       - every `script` element under `/ui/vendor/`, none inline.
 
       Verify: they fail.
-- [ ] 1.3 In `tests/web/test_auth.py`, over real HTTP against a served
+- [x] 1.3 In `tests/web/test_auth.py`, over real HTTP against a served
       factoryd, write:
       - login with human, agent, runner and unknown tokens;
       - cookie attributes and logout;
@@ -61,7 +61,7 @@ The work is committed before each submission into a review.
       - security headers.
 
       Verify: they fail.
-- [ ] 1.4 In `tests/web/test_actions.py`, against the `rf` review fixtures
+- [x] 1.4 In `tests/web/test_actions.py`, against the `rf` review fixtures
       (temporary repo, bare remote, fake `gh`), write:
       - start, and a refused start;
       - approve, and an approval refused for unreviewed commits;
@@ -73,7 +73,7 @@ The work is committed before each submission into a review.
 
       Each checks the status and the run's phase and seq afterwards. Verify:
       they fail.
-- [ ] 1.5 In `tests/web/test_live.py`, against a served factoryd with
+- [x] 1.5 In `tests/web/test_live.py`, against a served factoryd with
       `REFINERY_UI_POLL=0.1`, write:
       - the first `view` event;
       - a transition reaching an open run stream;
@@ -84,19 +84,19 @@ The work is committed before each submission into a review.
       - `closing` ending every stream.
 
       Verify: they fail.
-- [ ] 1.6 In `tests/factoryd/test_shutdown.py`, add: SIGTERM with an open UI
+- [x] 1.6 In `tests/factoryd/test_shutdown.py`, add: SIGTERM with an open UI
       stream exits in under the 5-second timeout, with no cut-off line. In
       `tests/factoryd/test_server.py`, add: `/` redirects to `/ui/`, `/mcp`
       still works, and `REFINERY_UI_POLL` is parsed with its default.
       Verify: they fail.
-- [ ] 1.7 In `tests/review/test_history.py`, write: `Review.history` returns
+- [x] 1.7 In `tests/review/test_history.py`, write: `Review.history` returns
       events in `seq` order and the last 20 progress entries, and an unknown
       run raises 404. Verify: they fail.
-- [ ] 1.8 In `tests/web/test_vendor.py`, write: every file in
+- [x] 1.8 In `tests/web/test_vendor.py`, write: every file in
       `vendor/SHA256SUMS` exists and matches, and `create_app` fails, naming
       the file, when one is missing (with a temporary vendor directory).
       Verify: they fail (no `vendor/` yet).
-- [ ] 1.9 Run `uv run pytest -q`: every new test fails for the stated reason,
+- [x] 1.9 Run `uv run pytest -q`: every new test fails for the stated reason,
       all others pass, and nothing errors in collection. Commit, then submit
       for the tests review.
 
