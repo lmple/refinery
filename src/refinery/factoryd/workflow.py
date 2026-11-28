@@ -6,6 +6,12 @@ during a dry run (GateAndDryRunExclusive), and startup reschedules the gate of
 every run in verify (VerifyResolves). ``spec/Review.tla`` adds the review
 gates: submissions need a clean worktree (ReviewsAreOfCommits), every gate is
 published (GatesGetPublished), and archives resume (ArchiveCompletes).
+
+Publishing and the archive sequence are factoryd's background work, queued per
+run (review-publishing, publish-outlives-agent D1, D2). A tool call that
+enters a gate only schedules the publish, so the caller going away cannot
+cancel it (PendingWhileUncommitted); decisions wait until ``publishing`` is
+false (D4).
 """
 
 import asyncio
@@ -13,7 +19,8 @@ import contextlib
 import dataclasses
 import json
 import logging
-from collections.abc import Coroutine
+from collections import deque
+from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Self, cast
@@ -113,6 +120,17 @@ DECISIONS = frozenset(
 )  # fmt: skip
 _ARCHIVE_TIMEOUT_S = 600.0
 
+type _Start = Callable[[], Coroutine[object, object, None]]
+
+
+@dataclasses.dataclass(frozen=True)
+class _Work:
+    """One piece of a run's background work, started only when its turn comes,
+    so it publishes the record and HEAD as of then (D2)."""
+
+    is_publish: bool
+    start: _Start
+
 
 class WorkflowError(Exception):
     """A tool call that cannot be honoured; nothing changed."""
@@ -138,7 +156,10 @@ class Workflow:
         self.jobs = Jobs(store, tokens, config.data_dir, config.agent_attempts)
         self.validator: TraceValidator | None = None  # None: TLC per run
         self._gate_tasks: dict[str, asyncio.Task[None]] = {}
-        self._background: dict[str, asyncio.Task[None]] = {}  # publish / archive
+        # Per run: the worker draining its queue, and the queue itself, whose
+        # head is the piece running. Both exist exactly while work is owed.
+        self._background: dict[str, asyncio.Task[None]] = {}
+        self._queues: dict[str, deque[_Work]] = {}
 
     @classmethod
     async def open(
@@ -162,18 +183,23 @@ class Workflow:
                 workflow._schedule_gate(record.run_id)
             elif record.phase in GATES:
                 # Review.tla Recover: a gate whose publishing was interrupted.
-                workflow._schedule(record.run_id, workflow.publish(record.run_id))
+                workflow.schedule_publish(record.run_id)
             elif _resumable(record, state):
                 workflow.schedule_archive(record.run_id)
         await asyncio.sleep(0)  # let the scheduled gate runs register
         return workflow
 
     async def close(self) -> None:
-        """Shutdown: cancel running gates (recording nothing), close the store."""
-        tasks = [*self._gate_tasks.values(), *self._background.values()]
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        """Shutdown: cancel running gates (recording nothing) and background
+        work, queued or running (left to Recover at the next start); close the
+        store."""
+        # Gates first: a gate ending as it is cancelled may still schedule a
+        # publish, which the second round then cancels.
+        for tasks in (self._gate_tasks, self._background):
+            pending = list(tasks.values())
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
         self.store.close()
 
     def authenticate(self, presented: str) -> Principal | None:
@@ -188,14 +214,12 @@ class Workflow:
         return Principal(token.id, token.role, token.run_id)
 
     async def wait_idle(self) -> None:
-        """Wait until every gate run and archive sequence has finished."""
+        """Wait until every gate run and piece of background work has finished."""
         while self._gate_tasks or self._background:
             await self.wait_for_gates()
             if self._background:
+                # Workers drop themselves from _background before they end.
                 await asyncio.wait(list(self._background.values()))
-                for key, task in list(self._background.items()):
-                    if task.done():
-                        del self._background[key]
 
     async def wait_for_gates(self) -> None:
         """Wait until every scheduled gate run has finished (tests, shutdown)."""
@@ -293,13 +317,15 @@ class Workflow:
         outcome = await self.store.transition(record.run_id, request)
         if isinstance(outcome, Refused):
             raise WorkflowError(outcome.reason)
-        if outcome.record.phase in GATES:
-            await self.publish(record.run_id)
         result: Json = {
             "run_id": record.run_id,
             "phase": outcome.record.phase.value,
             "event": name.value,
         }
+        # No await since the transition: a cancelled call still owes the publish.
+        if outcome.record.phase in GATES:
+            self.schedule_publish(record.run_id)
+            result["publish"] = "started"
         if outcome.record.phase is Phase.VERIFY:
             self._schedule_gate(record.run_id)
             await asyncio.sleep(0)  # let the gate run register
@@ -320,8 +346,12 @@ class Workflow:
         outcome = await self.store.transition(record.run_id, request)
         if isinstance(outcome, Refused):
             raise WorkflowError(outcome.reason)
-        await self.publish(record.run_id)
-        return {"run_id": record.run_id, "phase": outcome.record.phase.value}
+        self.schedule_publish(record.run_id)  # no await since the transition
+        return {
+            "run_id": record.run_id,
+            "phase": outcome.record.phase.value,
+            "publish": "started",
+        }
 
     async def run_gate(self, who: Principal) -> Json:
         """Agent: a dry-run gate in tests or impl; never moves the run."""
@@ -375,15 +405,16 @@ class Workflow:
     def schedule_publish(self, run_id: str) -> None:
         """Run ``self.publish(run_id)`` in the background, behind the run's
         queued work; only ``close`` can stop it, never the caller (D1, D2)."""
-        raise NotImplementedError
+        self._schedule(run_id, _Work(True, lambda: self.publish(run_id)))
 
     def publishing(self, run_id: str) -> bool:
         """Whether a publish of the run is scheduled and has not ended (D1)."""
-        raise NotImplementedError
+        return any(work.is_publish for work in self._queues.get(run_id, ()))
 
     def schedule_archive(self, run_id: str) -> None:
-        """Run (or resume) the archive sequence in the background."""
-        self._schedule(run_id, self._archive(run_id))
+        """Run (or resume) the archive sequence in the background, behind the
+        run's queued work."""
+        self._schedule(run_id, _Work(False, lambda: self._archive(run_id)))
 
     def last_decision(self, run_id: str) -> Json | None:
         """The run's most recent human decision: action, note and time."""
@@ -425,12 +456,33 @@ class Workflow:
             timeout_s=_ARCHIVE_TIMEOUT_S / 2,
         )
 
-    def _schedule(self, run_id: str, work: Coroutine[object, object, None]) -> None:
-        """One background publish or archive task per run at a time."""
-        if run_id in self._background and not self._background[run_id].done():
-            work.close()
-            return
-        self._background[run_id] = asyncio.create_task(work)
+    def _schedule(self, run_id: str, work: _Work) -> None:
+        """Queue ``work`` behind the run's background work; never drops it (D2)."""
+        queue = self._queues.setdefault(run_id, deque())
+        queue.append(work)
+        if run_id not in self._background:
+            self._background[run_id] = asyncio.create_task(self._drain(run_id))
+
+    async def _drain(self, run_id: str) -> None:
+        """Run the run's queue in order, one piece at a time, until it is empty.
+
+        A piece that raises ends only itself: it is logged with its traceback
+        and the next one starts. Cancellation (``close``) drops the rest.
+        """
+        queue = self._queues[run_id]
+        try:
+            while queue:
+                try:
+                    await queue[0].start()
+                except Exception:
+                    _log.exception("background work for %s failed", run_id)
+                finally:
+                    queue.popleft()
+        finally:
+            # No await between the empty queue and this: a later _schedule
+            # finds no worker and starts a new one.
+            del self._queues[run_id]
+            del self._background[run_id]
 
     async def _check_committed(self, run_id: str) -> None:
         """Every review is of a commit (D2); a git failure counts as dirty."""
@@ -480,7 +532,7 @@ class Workflow:
         outcome = await self.gates.run_gate(run_id)
         record = self._record(run_id)
         if record is not None and record.phase in GATES:  # PassGate: final_review
-            await self.publish(run_id)
+            self.schedule_publish(run_id)
         if isinstance(outcome, Refused):
             _log.warning("gate run for %s not started: %s", run_id, outcome.reason)
         elif outcome.transition is None:

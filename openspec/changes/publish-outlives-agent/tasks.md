@@ -89,14 +89,14 @@ The work is committed before each submission into a review.
 
 ## 3. Implementation
 
-- [ ] 3.1 Rework the background work in `Workflow` (D1, D2):
+- [x] 3.1 Rework the background work in `Workflow` (D1, D2):
       - `_schedule` queues per run and drops nothing;
       - unexpected exceptions are logged with the run id and traceback;
       - add `schedule_publish` and `publishing`;
       - `close()` cancels queued and running work.
 
       Verify: 2.3 (queue scenarios) and 2.7 pass.
-- [ ] 3.2 Make `submit_for_review`, `escalate`, `_gate` and `open` use
+- [x] 3.2 Make `submit_for_review`, `escalate`, `_gate` and `open` use
       `schedule_publish`, with no `await` between the transition and the
       schedule. Add `"publish": "started"` to both tools' results (D3). Update
       the module docstring. Verify: 2.3, 2.4 and 2.5 pass.
